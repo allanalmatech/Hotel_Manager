@@ -2,6 +2,13 @@
 
 Update this file in the same change as implementation work. Record what changed, the checks actually run, blockers, and the next step. The roadmap and detailed gate checklist remain in [`ROADMAP.md`](ROADMAP.md) and [`toDo.md`](toDo.md).
 
+## 2026-12-26 — Reports by email
+
+- **Target:** P7.08, P7.11 and the subscription part of Phase 7. Added `007_report_emails.sql`, `app/Mailer.php`, `app/Smtp.php`, `bin/send-reports.php` and the **Reports by email** page.
+- **Checks run** on PHP 8.3 and MySQL 8.0: all seven `tests/run.sh` suites after joining finance, themes and the Updates page, and PHP and JavaScript lint. The mail test uses a stand-in mail server on the same machine. Both encrypted connection types were tried by hand against a local server: they work with a trusted certificate and refuse an untrusted one. Screens were checked in Chromium at 1280 and 390 pixels wide.
+- **Not checked:** a real mail provider, how real mail apps show the message, and cron on a server.
+- **Next:** rooms and bookings.
+
 ## 2026-12-26 — Updates from Git
 
 - Added an **Updates** page for the Super Admin and `bin/update.php`, a helper that runs outside the web process. It follows one configured repository and branch, makes a database backup before migrations, gives the web account rights to new tables, and puts the previous version and data back if a step fails. See [`docs/updates.md`](docs/updates.md).

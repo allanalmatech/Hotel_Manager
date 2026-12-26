@@ -95,7 +95,7 @@ foreach (['cash' => 5000, 'mobile_money' => 4000] as $method => $amount) {
     $db->run('INSERT INTO payments (property_id, order_id, shift_id, request_key, method, amount, tendered, actor_id) VALUES (1, 1, 1, ?, ?, ?, ?, 1)', [md5($method), $method, $amount, $amount]);
 }
 [$status, $output] = hms('upgrade');
-expect($status === 0 && substr_count($output, 'Applied') === 2, "Upgrade failed: $output");
+expect($status === 0 && substr_count($output, 'Applied') === count(glob(dirname(__DIR__) . '/database/migrations/*.sql')) - 4, "Upgrade failed: $output");
 [$status, $output] = hms('upgrade');
 expect($status === 0 && str_contains($output, 'up to date'), 'A second upgrade must change nothing');
 expect(hms('health')[0] === 0, 'Health failed after the upgrade');

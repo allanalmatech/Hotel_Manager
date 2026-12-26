@@ -1,6 +1,6 @@
 # Hotel Management System
 
-Core PHP and MySQLi expansion of Sauna Manager. Working today: installation, staff and roles, departments and outlets, products and services, stock per outlet, the point of sale, receipts, tills, cancellation approval, refunds, expenses, banking, budgets, and reports and ledgers with PDF, print and spreadsheet output. Bookings, emailed reports and HR are still to come, so it is not yet a full hotel release.
+Core PHP and MySQLi expansion of Sauna Manager. Working today: installation, staff and roles, departments and outlets, products and services, stock per outlet, the point of sale, receipts, tills, cancellation approval, refunds, expenses, banking, budgets, and reports and ledgers with PDF, print and spreadsheet output, which can also go out by email on a schedule. Bookings and HR are still to come, so it is not yet a full hotel release.
 
 - [Setup and deployment](docs/deployment.md), including XAMPP and the planned Cloudflare host
 - [Updates from Git](docs/updates.md), installed by the Super Admin from the **Updates** page
@@ -27,7 +27,7 @@ Open `http://127.0.0.1:8187/`, use the short-lived setup token displayed by `pre
 
 PHP needs `mysqli`, `mbstring` and `gd` (for product pictures).
 
-To run the tests, give a local MySQL account rights on schemas called `hms_%`, set `HMS_DB_USER` and `HMS_DB_PASSWORD`, then run `tests/run.sh` from Bash. It drops and creates `hms_platform_test`, `hms_pos_test`, `hms_finance_test`, `hms_upgrade_test` and `hms_updates_test`. The `updates` test also creates and drops the database account `hms_updates_web`, so it needs `CREATE USER` and the grant option. Name one to run it alone, for example `tests/run.sh pos`. Never point it at a server that holds real data.
+To run the tests, give a local MySQL account rights on schemas called `hms_%`, set `HMS_DB_USER` and `HMS_DB_PASSWORD`, then run `tests/run.sh` from Bash. It drops and creates `hms_platform_test`, `hms_pos_test`, `hms_finance_test`, `hms_mail_test`, `hms_upgrade_test` and `hms_updates_test`. The `updates` test also creates and drops the database account `hms_updates_web`, so it needs `CREATE USER` and the grant option. Name one to run it alone, for example `tests/run.sh pos`. Never point it at a server that holds real data.
 
 ## Access in this milestone
 
@@ -62,6 +62,7 @@ Giving someone `accounts.manage` or `roles.create` lets them register staff and 
 | `money.move` | Record banking and moves between cash, mobile money and the bank |
 | `ledgers.view` | Cash book, ledgers, profit and loss, balance sheet, trial balance |
 | `books.close` | Close the books up to a date, set budgets, expense kinds and the spending limit |
+| `reports.send` | Send reports by email. People can only send reports they may open themselves |
 
 Default holders are listed in `Platform::TEMPLATES`.
 
@@ -79,3 +80,7 @@ Default holders are listed in `Platform::TEMPLATES`.
 3. Spending is recorded, agreed, then paid. Nobody agrees to their own request except the protected Super Admin, and that is logged. Spending within the limit under **Budgets & closing** skips approval; the limit starts at zero.
 4. Stock bought for selling is not a cost until it is sold. Stock is valued at the item's current cost price. A service's cost price shows in **Services and items** but is not posted to the ledger.
 5. Closing the books blocks entries dated on or before the chosen day.
+
+## Reports by email
+
+Under **Reports by email**, choose a report, how often it goes out (daily to yearly) and who gets it. A new address must confirm first, and every email has a link to stop. Each report covers a finished period and is made with the permissions of the person who set it up, so it stops when they leave or lose access. Failed emails are tried five times over about 17 hours. The server needs the mail settings and the cron job in [Setup and deployment](docs/deployment.md#email-reports).
