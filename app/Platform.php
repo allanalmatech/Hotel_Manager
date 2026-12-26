@@ -14,6 +14,7 @@ final class Platform
         'refunds.execute' => 'Pay out refunds',
         'tills.review' => 'Review all till shifts',
         'bookings.manage' => 'Book rooms, and check guests in and out',
+        'sessions.manage' => 'Book services by time, such as the sauna, and look after guests’ things',
         'rooms.clean' => 'See rooms to clean and mark them clean',
         'rooms.manage' => 'Set up rooms and their prices, and close rooms for repair',
         'reports.view' => 'See sales totals and profit',
@@ -34,15 +35,15 @@ final class Platform
     ];
     /** Permissions that still work for staff limited to a department or outlet. Records are filtered to that scope. */
     private const SCOPED = ['workspace.view', 'orders.create', 'payments.collect', 'orders.cancel.request', 'orders.cancel.approve',
-        'refunds.execute', 'tills.review', 'reports.view', 'stock.request', 'stock.adjust', 'catalog.propose', 'expenses.record', 'expenses.approve', 'money.move', 'bookings.manage', 'rooms.clean'];
+        'refunds.execute', 'tills.review', 'reports.view', 'stock.request', 'stock.adjust', 'catalog.propose', 'expenses.record', 'expenses.approve', 'money.move', 'bookings.manage', 'sessions.manage', 'rooms.clean'];
     private const TEMPLATES = [
         'Admin' => ['workspace.view', 'property.manage', 'audit.view', 'catalog.manage', 'stock.adjust', 'orders.create',
-            'orders.cancel.request', 'orders.cancel.approve', 'tills.review', 'reports.view', 'expenses.record', 'expenses.approve', 'ledgers.view', 'reports.send', 'bookings.manage', 'rooms.clean', 'rooms.manage'],
+            'orders.cancel.request', 'orders.cancel.approve', 'tills.review', 'reports.view', 'expenses.record', 'expenses.approve', 'ledgers.view', 'reports.send', 'bookings.manage', 'sessions.manage', 'rooms.clean', 'rooms.manage'],
         'Manager' => ['workspace.view', 'reports.view', 'catalog.propose', 'stock.adjust', 'orders.create', 'payments.collect', 'orders.cancel.request',
-            'orders.cancel.approve', 'refunds.execute', 'tills.review', 'expenses.record', 'expenses.approve', 'bookings.manage', 'rooms.clean'],
-        'Supervisor' => ['workspace.view', 'orders.create', 'orders.cancel.request', 'catalog.propose', 'stock.request', 'expenses.record', 'rooms.clean'],
-        'Receptionist' => ['workspace.view', 'orders.create', 'payments.collect', 'orders.cancel.request', 'catalog.propose', 'stock.request', 'expenses.record', 'money.move', 'bookings.manage', 'rooms.clean'],
-        'Cashier' => ['workspace.view', 'orders.create', 'payments.collect', 'orders.cancel.request', 'catalog.propose', 'stock.request', 'expenses.record'],
+            'orders.cancel.approve', 'refunds.execute', 'tills.review', 'expenses.record', 'expenses.approve', 'bookings.manage', 'sessions.manage', 'rooms.clean'],
+        'Supervisor' => ['workspace.view', 'orders.create', 'orders.cancel.request', 'catalog.propose', 'stock.request', 'expenses.record', 'sessions.manage', 'rooms.clean'],
+        'Receptionist' => ['workspace.view', 'orders.create', 'payments.collect', 'orders.cancel.request', 'catalog.propose', 'stock.request', 'expenses.record', 'money.move', 'bookings.manage', 'sessions.manage', 'rooms.clean'],
+        'Cashier' => ['workspace.view', 'orders.create', 'payments.collect', 'orders.cancel.request', 'catalog.propose', 'stock.request', 'expenses.record', 'sessions.manage'],
         'Waiter' => ['workspace.view', 'orders.create', 'orders.cancel.request'],
         'General Staff' => ['workspace.view'],
         'Finance' => ['workspace.view', 'reports.view', 'refunds.execute', 'tills.review', 'expenses.record', 'expenses.approve', 'money.move', 'ledgers.view', 'books.close'],

@@ -12,6 +12,7 @@ use Hms\Pos;
 use Hms\Rejected;
 use Hms\Reports;
 use Hms\Updates;
+use Hms\Visits;
 use Hms\Smtp;
 use Hms\Stays;
 use function Hms\input;
@@ -25,6 +26,7 @@ require __DIR__ . '/../app/Books.php';
 require __DIR__ . '/../app/Catalog.php';
 require __DIR__ . '/../app/Pos.php';
 require __DIR__ . '/../app/Stays.php';
+require __DIR__ . '/../app/Visits.php';
 require __DIR__ . '/../app/Finance.php';
 require __DIR__ . '/../app/Reports.php';
 require __DIR__ . '/../app/Pdf.php';
@@ -96,6 +98,9 @@ $pages = [
     'bookings' => ['Bookings', 'bookings.manage', 'event'],
     'book' => ['New guest or booking', 'bookings.manage', ''],
     'stay' => ['Booking', ['bookings.manage', 'refunds.execute', 'orders.cancel.approve'], ''],
+    'times' => ['Service times', ['sessions.manage', 'catalog.manage'], 'clock'],
+    'visit' => ['Visit', 'sessions.manage', ''],
+    'timesetup' => ['Set up service times', 'catalog.manage', ''],
     'sales' => ['Sales', 'reports.view', 'chart'],
     'reports' => ['Reports & ledgers', ['reports.view', 'ledgers.view'], 'trend'],
     'mail' => ['Reports by email', 'reports.send', 'send'],
@@ -128,6 +133,7 @@ $pos = null;
 $theme = Hms\Themes::FALLBACK;
 $finance = null;
 $stays = null;
+$visits = null;
 
 try {
     $secure = !empty($_SERVER['HTTPS']) && strtolower($_SERVER['HTTPS']) !== 'off';
@@ -239,8 +245,27 @@ try {
         $outlets = $platform->organization($user)['outlets'];
         $stays = new Stays($db, $user, $property, $outlets);
         $stays->catchUp();
+        $visits = new Visits($db, $user, $property, $outlets);
         $today = (new Books($db))->today((int)$property['id']);
-        if ($page === 'rooms') {
+        if ($page === 'times') {
+            $services = $visits->services();
+            $service = array_column($services, null, 'id')[queryId('service')] ?? $services[0] ?? null;
+            $day = queryDate('day') ?: $today;
+            $find = is_string($_GET['find'] ?? null) && mb_check_encoding($_GET['find'], 'UTF-8') ? mb_substr(trim($_GET['find']), 0, 60) : '';
+            $looks = Platform::allows($user, 'sessions.manage', (int)$property['id']);
+            $data = ['services' => $services, 'service' => $service, 'day' => $day, 'today' => $today, 'slots' => $service && $looks ? $visits->day($service, $day) : [], 'inside' => $looks ? $visits->inside() : [],
+                'time' => queryText('time', '/^[0-2][0-9]:[0-5][0-9]$/D'), 'find' => $find, 'found' => $find !== '' && $looks ? $visits->find($find) : [], 'guests' => Stays::inHouse($db, (int)$property['id'])];
+            if (count($data['found']) === 1 && $method === 'GET') {
+                go('visit&id=' . $data['found'][0]['id']);
+            }
+        } elseif ($page === 'visit') {
+            $data = $visits->visit(queryId('id'));
+            $day = queryDate('day') ?: max(substr($data['starts'], 0, 10), $today);
+            $service = array_column($visits->services(), null, 'id')[$data['service_id']] ?? null;
+            $data += ['day' => $day, 'today' => $today, 'slots' => $service && $data['status'] === 'booked' ? $visits->day($service, $day) : []];
+        } elseif ($page === 'timesetup') {
+            $data = ['services' => $visits->services(true), 'candidates' => $visits->candidates(), 'outlets' => $outlets];
+        } elseif ($page === 'rooms') {
             $show = queryText('show', '/^(free|arriving|leaving|dirty)$/D');
             $data = ['rooms' => $stays->rooms(), 'today' => $today, 'show' => $show];
         } elseif ($page === 'bookings') {
@@ -270,7 +295,8 @@ try {
                 $chosen = count($outlets) === 1 ? (int)$outlets[0]['id'] : 0;
             }
             $_SESSION['outlet'] = $chosen;
-            $data = ['guests' => Stays::inHouse($db, (int)$property['id']), 'outlets' => $outlets, 'outlet' => $chosen, 'menu' => $chosen ? (new Catalog($db))->menu((int)$property['id'], $chosen) : [], 'shift' => $pos->openShift()];
+            $data = ['guests' => Stays::inHouse($db, (int)$property['id']), 'outlets' => $outlets, 'outlet' => $chosen, 'menu' => $chosen ? (new Catalog($db))->menu((int)$property['id'], $chosen) : [], 'shift' => $pos->openShift(),
+                'timed' => $visits && Platform::allows($user, 'sessions.manage', (int)$property['id']) ? array_filter($visits->services(), static fn(array $service): bool => (int)$service['outlet_id'] === $chosen) : []];
         } elseif ($page === 'orders') {
             $view = $_GET['show'] ?? 'today';
             $data = ['view' => is_string($view) && in_array($view, ['today', 'unpaid', 'cancel', 'refund', 'find'], true) ? $view : 'today'];
@@ -391,6 +417,14 @@ try {
             } else {
                 $_SESSION['flash'] = 'Saved.';
             }
+            go($next);
+        }
+        if (isset(Visits::ACTIONS[$action])) {
+            if (!$visits) {
+                throw new Rejected('You do not have permission for this action.', 403);
+            }
+            $next = $visits->action($action);
+            $_SESSION['flash'] = 'Saved.';
             go($next);
         }
         if (isset(Finance::ACTIONS[$action])) {

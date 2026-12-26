@@ -187,6 +187,7 @@ final class Pos
         $order['refunds'] = $this->db->all('SELECT f.*, u.name AS staff FROM refunds f JOIN users u ON u.id = f.actor_id WHERE f.order_id = ? ORDER BY f.id', [$id]);
         $order['requests'] = $this->db->all('SELECT c.*, a.name AS requester, b.name AS reviewer FROM cancellation_requests c
             JOIN users a ON a.id = c.requested_by LEFT JOIN users b ON b.id = c.decided_by WHERE c.order_id = ? ORDER BY c.id DESC', [$id]);
+        $order['visit'] = $this->db->one('SELECT id FROM visits WHERE order_id = ?', [$id])['id'] ?? null;
         $order['pending'] = null;
         foreach ($order['requests'] as &$request) {
             $request['lines'] = $this->db->all('SELECT x.*, l.name, l.track_stock FROM cancellation_lines x JOIN order_lines l ON l.id = x.order_line_id WHERE x.request_id = ?', [(int)$request['id']]);
@@ -407,6 +408,23 @@ final class Pos
         return $this->afterSale($order);
     }
 
+    /** Places an order for one service that is charged by the system, such as a night in a room or a sauna visit. Runs inside the caller's transaction. */
+    public static function serviceOrder(Db $db, int $property, int $actor, int $outlet, ?int $booking, string $destination, string $currency, array $item, int $price, int $quantity, string $day, ?string $postDate, string $detail): int
+    {
+        $total = $price * $quantity;
+        $number = $db->next($property, 'order');
+        $key = bin2hex(random_bytes(16));
+        $db->run('INSERT INTO orders (property_id, outlet_id, booking_id, number, request_key, request_hash, destination, currency, total, business_date, created_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+            [$property, $outlet, $booking, $number, $key, hash('sha256', $key), $destination, $currency, $total, $day, $actor]);
+        $order = $db->id();
+        $db->run('INSERT INTO order_lines (order_id, item_id, name, sku, kind, unit, track_stock, unit_price, unit_cost, quantity) VALUES (?, ?, ?, ?, ?, ?, 0, ?, ?, ?)',
+            [$order, (int)$item['id'], $item['name'], $item['sku'], $item['kind'], $item['unit'], $price, $item['cost'] === null ? null : (int)$item['cost'], $quantity]);
+        $books = new Books($db);
+        $department = $books->department($outlet);
+        $books->post($property, $actor, $postDate, 'order', $order, 'Order ' . $number, $detail, [[Books::GUESTS, $total, $department], [Books::SALES, -$total, $department]]);
+        return $order;
+    }
+
     private function afterSale(int $order): string
     {
         $receipt = $this->db->one('SELECT id FROM receipts WHERE order_id = ? ORDER BY id DESC LIMIT 1', [$order]);
@@ -468,6 +486,9 @@ final class Pos
             'currency' => $order['currency'], 'lines' => $lines, 'total' => (int)$order['total'] - (int)$order['cancelled_total'],
             'paid_before' => (int)$order['paid'] - (int)$order['refunded'], 'method' => self::METHODS[$method], 'reference' => $reference,
             'amount' => $amount, 'tendered' => $tendered, 'balance' => $balance - $amount];
+        // The guest shows this paper to get back what the staff keep for them.
+        $visit = $this->db->one("SELECT number, tag, kept FROM visits WHERE order_id = ? AND status = 'in' AND (tag <> '' OR kept <> '')", [(int)$order['id']]);
+        $snapshot += $visit ? ['visit' => $visit] : [];
         $this->db->run('INSERT INTO receipts (property_id, number, order_id, payment_id, snapshot, prints) VALUES (?, ?, ?, ?, ?, 1)',
             [$this->property, $number, (int)$order['id'], $payment, json_encode($snapshot, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE)]);
         $receipt = $this->db->id();

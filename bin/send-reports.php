@@ -11,7 +11,7 @@ $updates = (string)getenv('HMS_UPDATE_DIR');
 if ($updates !== '' && file_exists($updates . '/status/maintenance')) {
     exit;
 }
-foreach (['Core', 'Organization', 'Demo', 'Money', 'Books', 'Catalog', 'Pos', 'Stays', 'Reports', 'Pdf', 'Platform', 'Smtp', 'Mailer'] as $file) {
+foreach (['Core', 'Organization', 'Demo', 'Money', 'Books', 'Catalog', 'Pos', 'Stays', 'Visits', 'Reports', 'Pdf', 'Platform', 'Smtp', 'Mailer'] as $file) {
     require __DIR__ . "/../app/$file.php";
 }
 
