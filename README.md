@@ -1,6 +1,6 @@
 # Hotel Management System
 
-Core PHP and MySQLi expansion of Sauna Manager. The current milestone is the **installation and account-management foundation**: set up a property, manage departments and outlets, assign staff access, revoke sessions, and review activity. It is not yet an operational hotel release.
+Core PHP and MySQLi expansion of Sauna Manager. Working today: installation, staff and roles, departments and outlets, products and services, stock per outlet, the point of sale, receipts, tills, cancellation approval, refunds and a sales report. Bookings, expenses, ledgers, emailed reports and HR are still to come, so it is not yet a full hotel release.
 
 - [Setup and deployment](docs/deployment.md), including XAMPP and the planned Cloudflare host
 - [Baseline audit and migration decisions](docs/baseline-audit.md)
@@ -24,7 +24,9 @@ $env:HMS_ALLOW_LOOPBACK_HTTP = '1'
 
 Open `http://127.0.0.1:8187/`, use the short-lived setup token displayed by `prepare`, and create the owner account. `prepare` can rotate an unused token and cannot reopen a completed setup. Run `php bin/hms.php health` to check the installation state. The development server must bind to loopback and serve `public/` only.
 
-For a repeatable test, create a **separate empty schema ending in `_test`** and start the server with that configuration. Set `HMS_TEST_TOKEN` in a second shell along with matching DB environment, then run `php tests/platform-http.php`. It uses disposable data and consumes the setup token.
+PHP needs `mysqli`, `mbstring` and `gd` (for product pictures).
+
+To run the tests, give a local MySQL account rights on schemas called `hms_%`, set `HMS_DB_USER` and `HMS_DB_PASSWORD`, then run `tests/run.sh` from Bash. It drops and creates `hms_platform_test`, `hms_pos_test` and `hms_upgrade_test`. Name one to run it alone, for example `tests/run.sh pos`. Never point it at a server that holds real data.
 
 ## Access in this milestone
 
@@ -36,4 +38,25 @@ For a repeatable test, create a **separate empty schema ending in `_test`** and 
 | `accounts.manage` | Assignable roles and non-protected accounts at own property | Super Admin |
 | `roles.create` | Own property; delegated grants are capped | Super Admin |
 
-Create departments and their outlets under **Departments & outlets**, then select a work scope when creating a staff account. Scoped staff see only their assigned locations, even if their role has property-wide permissions. Account creation, scope changes, disable/reset, custom role creation and password change require the actor’s current password. Disabling or changing the scope or password of an account invalidates existing sessions. Property-wide access to the bootstrap Super Admin cannot be changed through the staff directory. There is no self-service password recovery or owner succession workflow in this milestone. Till and task scopes are pending.
+Create departments and their outlets under **Departments & outlets**, then select a work scope when creating a staff account. Scoped staff see only their assigned locations, even if their role has property-wide permissions. Account creation, scope changes, disable/reset, custom role creation and password change require the actor’s current password. Disabling or changing the scope or password of an account invalidates existing sessions. Property-wide access to the bootstrap Super Admin cannot be changed through the staff directory. There is no self-service password recovery or owner succession workflow in this milestone. Task scopes are pending.
+
+Giving someone `accounts.manage` or `roles.create` lets them register staff and custom roles, but never with more permissions than they hold themselves.
+
+| Selling and stock permission | What it allows | Default holders besides Super Admin |
+| --- | --- | --- |
+| `orders.create` | Take orders. Without `payments.collect`, staff see only their own orders | Admin, Manager, Supervisor, Receptionist, Cashier, Waiter |
+| `payments.collect` | Open a till and take payment | Manager, Receptionist, Cashier |
+| `orders.cancel.request` | Ask for a cancellation | Everyone who takes orders |
+| `orders.cancel.approve` | Agree to or refuse a cancellation someone else asked for | Admin, Manager |
+| `refunds.execute` | Pay out a refund that is due | Manager, Finance |
+| `tills.review` | See every till shift and its difference | Admin, Manager, Finance |
+| `reports.view` | Sales and profit | Admin, Manager, Finance |
+| `stock.request` / `stock.adjust` | Ask for stock / receive, count and approve it | Supervisor, Receptionist, Cashier / Admin, Manager, Storekeeper |
+| `catalog.propose` / `catalog.manage` | Suggest a product / approve, price and edit products | Manager, Supervisor, Receptionist, Cashier, Storekeeper / Admin |
+
+## How selling works
+
+1. Tap items, **Take payment**, **Confirm**. The receipt prints. Staff without a till use **Send order** instead.
+2. Orders are never deleted. Staff choose **Ask to cancel**; the order, payment and stock stay as they are until someone with permission decides. Nobody decides their own request, except the protected Super Admin, who may be the only reviewer. That is logged as `cancel.approved.own`.
+3. Refunds are separate records. Closing a till hides the expected cash until the count is entered, and a difference needs a note.
+4. The system records mobile money, card and bank payments. It does not collect or verify them.

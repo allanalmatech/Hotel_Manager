@@ -1,10 +1,12 @@
 /* Colours, type and shapes follow the Doop design tokens. */
 @font-face{font-family:'Atkinson Hyperlegible Next';src:url(fonts/atkinson.woff2) format('woff2');font-weight:200 800;font-display:swap}
 @font-face{font-family:'Bricolage Grotesque';src:url(fonts/bricolage.woff2) format('woff2');font-weight:200 800;font-display:swap}
+/* Digits come from Bricolage, because the zero in Atkinson has a slash that is easy to misread as an 8. */
+@font-face{font-family:'HM Figures';src:url(fonts/bricolage.woff2) format('woff2');font-weight:200 800;font-display:swap;unicode-range:U+30-39}
 :root{
   --ground:#eef4f1;--surface:#fff;--line:#c9d8d5;--field:#839c98;--muted:#425b61;--ink:#152d32;--brand-deep:#102f32;--brand:#14534a;--brand-soft:#dcece7;
   --accent:#f5b82e;--accent-soft:#fdf1d0;--wait:#7a4b00;--good:#17693f;--good-soft:#ddf1e5;--bad:#a82a1e;--bad-soft:#fbe5e1;--info:#1f5a86;
-  --body:'Atkinson Hyperlegible Next',system-ui,sans-serif;--display:'Bricolage Grotesque',system-ui,sans-serif;
+  --body:'HM Figures','Atkinson Hyperlegible Next',system-ui,sans-serif;--display:'Bricolage Grotesque',system-ui,sans-serif;
   color:var(--ink);background:var(--ground);font:400 16px/1.5 var(--body)
 }
 *{box-sizing:border-box}
@@ -161,6 +163,8 @@ dialog .methods{margin-bottom:18px}
 .stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:0 16px}.stats b{font:700 26px/1.3 var(--display)}
 .barcode{display:block;width:100%;height:44px;margin-top:12px}
 
+.phone-bar{display:none}
+.back{margin-bottom:14px}
 @media(max-width:1100px){.sell{grid-template-columns:minmax(0,1fr) 340px}.paying{grid-template-columns:280px minmax(0,1fr)}.paid{grid-template-columns:minmax(0,1fr) 340px}.me{display:none}.till-bar nav a{padding:0 14px}}
 @media(max-width:800px){
   .layout,.columns,.sell,.paying,.paid,#cash{grid-template-columns:minmax(0,1fr)}
@@ -168,8 +172,8 @@ dialog .methods{margin-bottom:18px}
   .till-bar{grid-template-columns:1fr auto}.till-bar nav{grid-row:2;grid-column:1/-1;justify-content:center}.till-bar nav a{padding:0 12px;font-size:16px}.on-bar{font-size:0;gap:0}
   .cats{display:flex;overflow-x:auto;padding:3px}.cats button{min-width:104px}.menu{grid-template-columns:repeat(auto-fill,minmax(140px,1fr))}
   .sell>aside{position:static;height:auto;border-left:0;border-top:1px solid var(--line)}
-  .sell>aside .total,.sell>aside #pay,.sell>aside #later{position:sticky;background:var(--surface)}
-  .sell>aside #pay{bottom:0;background:var(--accent)}
+  .phone-bar{display:grid;grid-template-columns:1fr auto;align-items:baseline;gap:10px;position:fixed;inset:auto 0 0;z-index:5;padding:12px 14px 16px;background:var(--surface);border-top:1px solid var(--line)}
+  .phone-bar output{font:700 28px/1 var(--display)}.phone-bar button{grid-column:1/-1}.phone-bar a{font-weight:700;font-size:18px}
   .paying>aside{border-right:0}.paying ul{display:none}.pair,.fields{grid-template-columns:1fr;gap:0}
 }
 @media print{

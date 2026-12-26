@@ -72,13 +72,20 @@ if (root) {
         return button;
     }
 
+    // On a phone the order sits below the items, so a short bar follows the screen until the order is in view.
+    let panelInView = false;
+    const showPhoneBar = (count) => { $('phone-bar').hidden = panelInView || count === 0; };
+    new IntersectionObserver(([entry]) => { panelInView = entry.isIntersecting; showPhoneBar(Object.keys(order.items).length); }, { rootMargin: '0px 0px -120px' }).observe($('order'));
+
     function draw() {
         sessionStorage.setItem(storeKey, JSON.stringify(order));
         const entries = Object.entries(order.items);
         const count = entries.reduce((sum, [, n]) => sum + n, 0);
         $('count').textContent = count === 1 ? '1 item' : `${count} items`;
         $('for-name').textContent = order.destination || 'Walk-in guest';
-        $('total').textContent = show(total());
+        $('total').textContent = $('phone-total').textContent = show(total());
+        $('phone-count').textContent = count === 1 ? 'See 1 item' : `See ${count} items`;
+        showPhoneBar(count);
         $('clear').hidden = $('later').disabled = count === 0;
         if ($('pay')) $('pay').disabled = count === 0 || total() === 0;
         const lines = entries.map(([id, n]) => {
@@ -211,6 +218,8 @@ if (root) {
     });
     $('later').addEventListener('click', () => send(false));
     $('clear').addEventListener('click', () => { order = emptyOrder(); problem(''); draw(); });
+
+    $('phone-go').addEventListener('click', () => ($('pay') || $('later')).click());
 
     if ($('pay')) {
         $('pay').addEventListener('click', () => pay(true));

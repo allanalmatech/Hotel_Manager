@@ -2,6 +2,16 @@
 
 Update this file in the same change as implementation work. Record what changed, the checks actually run, blockers, and the next step. The roadmap and detailed gate checklist remain in [`ROADMAP.md`](ROADMAP.md) and [`toDo.md`](toDo.md).
 
+## 2026-12-26 — Catalog, stock and point of sale
+
+- **Target:** the "Next checkpoint" verification, then the core of P2 (catalog, stock, POS, till, cancellation, receipts).
+- Added `004_catalog_pos.sql`, `app/Catalog.php`, `app/Pos.php`, `app/Money.php`, the screens in `app/views/`, self-hosted fonts and icons, and per-person help tips. Staff and role registration can now be delegated, capped to the giver's own permissions. Screens follow the draft Doop designs, which the owner has not signed off.
+- Read the Sauna Manager sales, product, stock and receipt code at `a24b56e`. Kept: product tiles, code scanning, stock caps, product approval, restock requests, cost and profit, receipt barcode, sales search. Changed on purpose: every payment amount is stored, stock drops conditionally so it cannot go negative, an approved restock adds to current stock instead of overwriting it, and named approvers replace the shared PIN.
+- **Checks run** on PHP 8.3 and MySQL 8.0 with `tests/run.sh`: platform regression, POS rules (including simultaneous sales of the last unit and repeated submissions) and the upgrade from `001` all passed. Checked in Chromium at 1280×800 and 390×844. A decoder read the receipt barcode from a screenshot.
+- **Not checked:** a real receipt printer or barcode scanner, Apache, the restricted runtime DB grants, and backup/restore. The hosted demo has not been updated.
+- **Not built yet:** note counting at till close, kitchen queue, room bills, sauna guest details and tag numbers, bulk product switches, expenses, banking, ledger PDF, emailed reports, legacy data import (needs a sanitized copy from the owner).
+- **Next:** finance (P3): expenses, cash book, ledgers with PDF, and scheduled reports.
+
 ## 2026-12-26 — Claude Code handoff
 
 - Added [`CLAUDE.md`](CLAUDE.md) with takeover instructions, baseline revision, source map, deployed demo details, verification gaps, and the next engineering checkpoint.

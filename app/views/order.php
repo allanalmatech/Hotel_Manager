@@ -14,9 +14,9 @@ $methods = static function (): void { ?>
 <?php };
 ?>
 <main id="main" class="page" tabindex="-1">
-  <a class="button quiet" href="?page=orders"><?= icon('back') ?>All orders</a>
+  <a class="button quiet back" href="?page=orders"><?= icon('back') ?>All orders</a>
   <?php if ($flash !== ''): ?><p class="notice" role="status"><?= e($flash) ?></p><?php endif; ?>
-  <h1>Order <?= e($data['number']) ?> <?= $data['status'] === 'cancelled' ? badge('bad', 'Cancelled') : ($pending ? badge('wait', 'Cancel asked') : ($due > 0 ? badge('wait', 'Not fully paid') : badge('good', 'Paid'))) ?></h1>
+  <h1>Order <?= e($data['number']) ?> <?= $data['status'] === 'cancelled' ? badge('bad', 'Cancelled') : ($pending ? badge('wait', 'Cancel asked') : ($due < 0 ? badge('bad', 'Refund due') : ($due === 0 ? badge('good', 'Paid') : badge('wait', (int)$data['paid'] > 0 ? 'Part paid' : 'Not paid')))) ?></h1>
   <p><?= e($data['destination'] ?: 'Walk-in guest') ?>. Taken by <?= e($data['staff']) ?> at <?= e($data['outlet']) ?>, <?= e($when($data['created_at'])) ?>.</p>
   <div class="columns"><div>
     <section class="card"><h2>What was ordered</h2><table><tbody>

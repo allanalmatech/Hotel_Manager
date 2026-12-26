@@ -44,16 +44,18 @@ $outletName = array_column($data['outlets'], 'name', 'id')[$data['outlet']];
     <?php if (!$data['menu']): ?><p class="notice">Nothing is for sale here yet. A manager can add products and services under Products &amp; services.</p><?php endif; ?>
     <p id="nothing" hidden>No item matches that name or barcode.</p>
   </main>
-  <aside aria-label="Order">
+  <aside id="order" aria-label="Order">
     <div class="split"><h2>New order <?php tip('Tap an item to add it. Tap again, or use plus, for more. Nothing is sent until you press a button below.'); ?></h2><span id="count">0 items</span></div>
     <button type="button" class="for" id="for"><?= icon('person') ?><span><b id="for-name">Walk-in guest</b><small>Change to a table or room</small></span></button>
     <div id="lines"><p class="empty">Tap an item to start.</p></div>
     <p class="notice error" id="problem" role="alert" hidden></p>
     <div class="total"><span>Total</span><strong><small><?= e($currency) ?></small> <output id="total">0</output></strong></div>
     <?php if ($canPay && $data['shift']): ?><button type="button" class="gold xl" id="pay" disabled><?= icon('till') ?>Take payment</button><?php endif; ?>
-    <button type="button" class="quiet lg" id="later" disabled><?= icon('send') ?><?= $canPay ? 'Send order, pay later' : 'Send order' ?></button>
+    <button type="button" class="<?= $canPay ? 'quiet lg' : 'gold xl' ?>" id="later" disabled><?= icon('send') ?><?= $canPay ? 'Send order, pay later' : 'Send order' ?></button>
     <button type="button" class="link" id="clear" hidden>Clear this order</button>
   </aside>
+  <div class="phone-bar" id="phone-bar" hidden><a href="#order" id="phone-count">See items</a><output id="phone-total">0</output>
+    <button type="button" class="gold xl" id="phone-go"><?= $canPay && $data['shift'] ? icon('till') . 'Take payment' : icon('send') . 'Send order' ?></button></div>
 </div>
 <?php if ($canPay && $data['shift']): ?>
 <div class="paying" id="paying" hidden>

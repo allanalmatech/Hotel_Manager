@@ -266,6 +266,16 @@ check(str_contains($html, 'UGX ' . number_format($net)) && str_contains($html, '
 check(!$db->all('SELECT o.id FROM orders o WHERE o.total <> (SELECT SUM(unit_price * quantity) FROM order_lines l WHERE l.order_id = o.id)
     OR o.paid <> (SELECT COALESCE(SUM(amount), 0) FROM payments p WHERE p.order_id = o.id) OR o.refunded <> (SELECT COALESCE(SUM(amount), 0) FROM refunds f WHERE f.order_id = o.id)'), 'Order totals must match their records');
 
+// ---- Demo accounts stay read-only whatever their role holds
+foreach (['Organization', 'Demo', 'Money', 'Catalog', 'Pos', 'Platform'] as $file) {
+    require __DIR__ . "/../app/$file.php";
+}
+$person = ['property_id' => 1, 'department_id' => null, 'outlet_id' => null, 'demo_account' => 0, 'grants' => array_keys(Hms\Platform::permissions())];
+foreach ($person['grants'] as $permission) {
+    check(Hms\Platform::allows($person, $permission, 1), "$permission should work for staff");
+    check(Hms\Platform::allows(['demo_account' => 1] + $person, $permission, 1) === ($permission === 'workspace.view'), "$permission must not work for a demo account");
+}
+
 // ---- Tips can be switched off per person
 check(str_contains(request($waiter, '?page=pos', null, 200), 'role="tooltip"'), 'Tips should start on');
 request($waiter, '?page=pos', $as($waiterCsrf, 'toggle-help'), 303);
