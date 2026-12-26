@@ -11,8 +11,8 @@ require __DIR__ . '/../app/Core.php';
 use Hms\Db;
 
 $command = $argv[1] ?? '';
-if (!in_array($command, ['prepare', 'upgrade', 'health'], true)) {
-    fwrite(STDERR, "Usage: php bin/hms.php prepare|upgrade|health\n");
+if (!in_array($command, ['prepare', 'upgrade', 'health', 'grants'], true)) {
+    fwrite(STDERR, "Usage: php bin/hms.php prepare|upgrade|health|grants\n");
     exit(2);
 }
 
@@ -67,6 +67,32 @@ try {
             throw new RuntimeException('Schema preparation or upgrade is required.');
         }
         echo $installed ? "Installed; schema is up to date.\n" : "Awaiting authenticated web setup\n";
+        exit;
+    }
+    if ($command === 'grants') {
+        // Gives the web server's restricted database account the rights listed for each table. Never removes any.
+        if ($migrations) {
+            throw new RuntimeException('Run upgrade before grants.');
+        }
+        $account = (string)getenv('HMS_RUNTIME_ACCOUNT');
+        if (!preg_match('/^([A-Za-z0-9_.-]{1,32})@([A-Za-z0-9_.:%-]{1,255})$/D', $account, $parts)) {
+            throw new RuntimeException('Set HMS_RUNTIME_ACCOUNT to the web database account, for example hms_web@localhost.');
+        }
+        if (str_contains($db->one('SELECT VERSION() AS version')['version'], 'MariaDB')) {
+            // Without this, MariaDB would create a missing account with no password.
+            $db->migrationStatement("SET SESSION sql_mode = CONCAT(@@sql_mode, ',NO_AUTO_CREATE_USER')");
+        }
+        $rights = json_decode((string)file_get_contents(__DIR__ . '/../database/runtime-grants.json'), true, 4, JSON_THROW_ON_ERROR);
+        if ($missing = array_diff($tables, array_keys($rights))) {
+            throw new RuntimeException('database/runtime-grants.json does not list: ' . implode(', ', $missing));
+        }
+        foreach ($rights as $table => $privileges) {
+            if (!preg_match('/^[a-z_]+$/D', $table) || array_diff($privileges, ['SELECT', 'INSERT', 'UPDATE', 'DELETE'])) {
+                throw new RuntimeException('Invalid entry in database/runtime-grants.json: ' . $table);
+            }
+            $db->migrationStatement('GRANT ' . implode(', ', $privileges) . " ON `$table` TO '$parts[1]'@'$parts[2]'");
+        }
+        echo 'Rights applied to ' . count($rights) . " tables.\n";
         exit;
     }
     if ($command === 'upgrade' && !$installed) {
