@@ -92,6 +92,29 @@ final class Db
         }
     }
 
+    /** Repeats a whole transaction after a deadlock, a lock wait, or a duplicate request key racing its first submission. */
+    public function retry(callable $work)
+    {
+        for ($attempt = 1; ; $attempt++) {
+            try {
+                return $this->transaction($work);
+            } catch (\mysqli_sql_exception $error) {
+                if (!in_array($error->getCode(), [1213, 1205, 1062], true) || $attempt >= 4) {
+                    throw $error;
+                }
+                usleep(random_int(10000, 60000));
+            }
+        }
+    }
+
+    /** Next number of a document series. Locks the series until the transaction ends, so numbers have no gaps. */
+    public function next(int $property, string $series): int
+    {
+        $this->run('INSERT INTO document_sequences (property_id, name, counter) VALUES (?, ?, LAST_INSERT_ID(1))
+            ON DUPLICATE KEY UPDATE counter = LAST_INSERT_ID(counter + 1)', [$property, $series]);
+        return $this->id();
+    }
+
     public function migrationStatement(string $sql): void
     {
         if (PHP_SAPI !== 'cli') {
@@ -121,6 +144,15 @@ function positiveId(string $key): int
         throw new Rejected('Invalid record selection.');
     }
     return (int)$value;
+}
+
+function requestKey(): string
+{
+    $key = input('request_key', 32);
+    if (!preg_match('/^[0-9a-f]{32}$/D', $key)) {
+        throw new Rejected('Reload the page and try again.');
+    }
+    return $key;
 }
 
 function username(): string

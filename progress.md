@@ -10,6 +10,15 @@ Update this file in the same change as implementation work. Record what changed,
 - **Checks run** on PHP 8.3 and MySQL 8.0: `tests/run.sh`, including the new `themes` check (4.5:1 text contrast in every theme on glass, solid panels and backdrop) and theme permissions in the platform test. Looked at the till in all ten themes and at payment, receipt, print, order and phone screens in Chromium.
 - **Not checked:** Safari, Firefox, a real low-powered till. The hosted demo is not updated by this change; it needs `php bin/hms.php upgrade`.
 
+## 2026-12-26 — Expenses, banking, books and reports
+
+- **Target:** the core of P3. Added `005_finance.sql`, `app/Books.php`, `app/Finance.php`, `app/Reports.php`, `app/Pdf.php` and their screens. Sales, stock, tills, expenses and banking now post balanced entries with the event that caused them.
+- Nine reports with date and department filters, each as PDF, print and spreadsheet: business, services, tills, cancellations, expenses, cash book and ledgers, profit and loss, balance sheet, trial balance.
+- **Checks run** on PHP 8.3 and MySQL 8.0: `tests/run.sh` (platform, POS, finance, upgrade) and PHP and JavaScript lint. Screens checked in Chromium at 1280×800, with expenses and the ledger also at 390×844. Four PDFs were rendered and read.
+- **Choices to confirm:** the spending limit starts at zero, stock bought for selling is a cost only when sold, service cost prices are not posted, and sales made before the upgrade become one opening entry. No accountant has reviewed the accounts or statements, so P3.01, P3.17 and G3 stay open.
+- **Not built yet:** emailed reports, supplier balances and aging, bank statement reconciliation, tax. Apache, restricted DB grants and backup/restore are still untested.
+- **Next:** emailed daily to annual reports, then rooms and bookings.
+
 ## 2026-12-26 — Catalog, stock and point of sale
 
 - **Target:** the "Next checkpoint" verification, then the core of P2 (catalog, stock, POS, till, cancellation, receipts).

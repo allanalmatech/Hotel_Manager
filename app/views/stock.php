@@ -2,7 +2,7 @@
 declare(strict_types=1);
 
 $adjust = $may('stock.adjust');
-$reasons = ['opening' => 'Opening stock', 'received' => 'Received', 'damaged' => 'Damaged or lost', 'count' => 'Counted', 'sale' => 'Sold', 'returned' => 'Returned to shelf'];
+$reasons = ['opening' => 'Opening stock', 'received' => 'Received', 'damaged' => 'Damaged or lost', 'count' => 'Counted', 'sale' => 'Sold', 'returned' => 'Returned to shelf', 'cost' => 'New cost price'];
 ?>
 <p>Each outlet has its own stock. Sales take stock away automatically. <?php tip('Every change is kept in the list below with the name of the person who made it.'); ?></p>
 <?php if ($data['requests']): $waiting = array_filter($data['requests'], static fn(array $row): bool => $row['status'] === 'pending'); ?>

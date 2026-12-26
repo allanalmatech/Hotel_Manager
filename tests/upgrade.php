@@ -10,7 +10,7 @@ if (!str_ends_with(getenv('HMS_DB_NAME') ?: '', '_test')) {
     fwrite(STDERR, "Use a disposable _test database.\n");
     exit(2);
 }
-foreach (['Core', 'Organization', 'Demo', 'Money', 'Catalog', 'Pos', 'Platform', 'Themes'] as $file) {
+foreach (['Core', 'Organization', 'Demo', 'Money', 'Books', 'Catalog', 'Pos', 'Platform', 'Themes'] as $file) {
     require __DIR__ . "/../app/$file.php";
 }
 use Hms\Db;
@@ -30,26 +30,32 @@ function hms(string $command, ?string $root = null): array
     return [$status, implode("\n", $lines)];
 }
 
-// A copy of the release that holds only the first migration.
-$old = sys_get_temp_dir() . '/hms-001-' . bin2hex(random_bytes(4));
-foreach (['bin', 'app', 'database/migrations'] as $folder) {
-    mkdir("$old/$folder", 0700, true);
-}
-$copies = ['bin/hms.php', 'app/Core.php', 'database/migrations/001_platform.sql'];
-foreach ($copies as $file) {
-    copy(dirname(__DIR__) . "/$file", "$old/$file");
-}
-try {
-    [$status, $output] = hms('prepare', $old);
-    expect($status === 0, "Preparing 001 failed: $output");
-} finally {
+/** Runs a command with a copy of an earlier release that holds only the first migrations. */
+function earlier(string $command, int $migrations): void
+{
+    $old = sys_get_temp_dir() . '/hms-old-' . bin2hex(random_bytes(4));
+    foreach (['bin', 'app', 'database/migrations'] as $folder) {
+        mkdir("$old/$folder", 0700, true);
+    }
+    $all = glob(dirname(__DIR__) . '/database/migrations/*.sql');
+    sort($all);
+    $copies = ['bin/hms.php', 'app/Core.php', ...array_map(static fn(string $file): string => 'database/migrations/' . basename($file), array_slice($all, 0, $migrations))];
     foreach ($copies as $file) {
-        unlink("$old/$file");
+        copy(dirname(__DIR__) . "/$file", "$old/$file");
     }
-    foreach (['bin', 'app', 'database/migrations', 'database', ''] as $folder) {
-        rmdir(rtrim("$old/$folder", '/'));
+    try {
+        [$status, $output] = hms($command, $old);
+        expect($status === 0, "Earlier release failed: $output");
+    } finally {
+        foreach ($copies as $file) {
+            unlink("$old/$file");
+        }
+        foreach (['bin', 'app', 'database/migrations', 'database', ''] as $folder) {
+            rmdir(rtrim("$old/$folder", '/'));
+        }
     }
 }
+earlier('prepare', 1);
 
 // The state the 001 installer left behind, plus one member of staff per role.
 $db = new Db();
@@ -75,8 +81,21 @@ $before = [$db->all($staff), $db->all('SELECT * FROM audit_events ORDER BY id'),
 
 expect(hms('health')[0] === 1, 'Health must report the pending upgrade');
 expect(hms('prepare')[0] === 1, 'Prepare must not upgrade an installed schema');
+
+// Stop at 004 and trade a little, so that 005 has sales to bring into the books.
+earlier('upgrade', 4);
+$db->run("INSERT INTO departments (id, property_id, name) VALUES (1, 1, 'Food')");
+$db->run("INSERT INTO outlets (id, property_id, department_id, name) VALUES (1, 1, 1, 'Bar')");
+$db->run("INSERT INTO catalog_categories (id, property_id, name, icon) VALUES (1, 1, 'Drinks', 'drink')");
+$db->run("INSERT INTO catalog_items (id, property_id, category_id, kind, name, unit, price, cost, track_stock, created_by) VALUES (1, 1, 1, 'product', 'Soda', 'each', 4000, 2200, 1, 1)");
+$db->run('INSERT INTO stock_balances (property_id, outlet_id, item_id, quantity) VALUES (1, 1, 1, 7)');
+$db->run("INSERT INTO till_shifts (id, property_id, outlet_id, user_id, opening_float, closed_at, expected_cash, counted_cash) VALUES (1, 1, 1, 1, 0, UTC_TIMESTAMP(), 5000, 4900)");
+$db->run("INSERT INTO orders (id, property_id, outlet_id, number, request_key, request_hash, currency, total, paid, business_date, created_by) VALUES (1, 1, 1, 1, REPEAT('a', 32), REPEAT('b', 64), 'UGX', 12000, 9000, CURRENT_DATE, 1)");
+foreach (['cash' => 5000, 'mobile_money' => 4000] as $method => $amount) {
+    $db->run('INSERT INTO payments (property_id, order_id, shift_id, request_key, method, amount, tendered, actor_id) VALUES (1, 1, 1, ?, ?, ?, ?, 1)', [md5($method), $method, $amount, $amount]);
+}
 [$status, $output] = hms('upgrade');
-expect($status === 0 && substr_count($output, 'Applied') === 4, "Upgrade failed: $output");
+expect($status === 0 && substr_count($output, 'Applied') === 2, "Upgrade failed: $output");
 [$status, $output] = hms('upgrade');
 expect($status === 0 && str_contains($output, 'up to date'), 'A second upgrade must change nothing');
 expect(hms('health')[0] === 0, 'Health failed after the upgrade');
@@ -92,4 +111,13 @@ foreach ($templates as $name => $grants) {
     sort($held);
     expect($grants === $held, "Upgraded permissions differ from a fresh installation for $name");
 }
-echo "Upgrade passed: 001 to current keeps staff, roles, activity and property, adds the new permissions, and can be repeated.\n";
+
+// The books open with what the sales left behind, and have the accounts a fresh installation gets.
+$balances = array_map('intval', array_column($db->all('SELECT a.code, l.amount FROM journal_lines l JOIN accounts a ON a.id = l.account_id'), 'amount', 'code'));
+ksort($balances);
+expect($balances === [1000 => 4900, 1010 => 4000, 1100 => 3000, 1200 => 15400, 3000 => -27300], 'Opening balances are wrong: ' . json_encode($balances));
+$accounts = $db->all('SELECT code, name, kind, category FROM accounts WHERE property_id = 1 ORDER BY code');
+$db->run("INSERT INTO properties (id, name, currency, timezone) VALUES (2, 'Fresh', 'UGX', 'Africa/Kampala')");
+(new Hms\Books($db))->seed(2);
+expect($accounts === $db->all('SELECT code, name, kind, category FROM accounts WHERE property_id = 2 ORDER BY code'), 'Upgraded accounts differ from a fresh installation');
+echo "Upgrade passed: 001 to current keeps staff, roles, activity and property, brings earlier sales into the books, adds the new permissions, and can be repeated.\n";
