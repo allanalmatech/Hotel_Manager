@@ -5,12 +5,14 @@ use Hms\Catalog;
 use Hms\Books;
 use Hms\Db;
 use Hms\Finance;
+use Hms\Mailer;
 use Hms\Pdf;
 use Hms\Platform;
 use Hms\Pos;
 use Hms\Rejected;
 use Hms\Reports;
 use Hms\Updates;
+use Hms\Smtp;
 use function Hms\input;
 
 require __DIR__ . '/../app/maintenance.php';
@@ -27,6 +29,8 @@ require __DIR__ . '/../app/Pdf.php';
 require __DIR__ . '/../app/Updates.php';
 require __DIR__ . '/../app/Platform.php';
 require __DIR__ . '/../app/Themes.php';
+require __DIR__ . '/../app/Smtp.php';
+require __DIR__ . '/../app/Mailer.php';
 
 ini_set('display_errors', '0');
 header('Cache-Control: no-store');
@@ -88,6 +92,7 @@ $pages = [
     'till' => ['My till', ['payments.collect', 'refunds.execute', 'tills.review'], 'till'],
     'sales' => ['Sales', 'reports.view', 'chart'],
     'reports' => ['Reports & ledgers', ['reports.view', 'ledgers.view'], 'trend'],
+    'mail' => ['Reports by email', 'reports.send', 'send'],
     'expenses' => ['Expenses', ['expenses.record', 'expenses.approve', 'ledgers.view'], 'bill'],
     'expense' => ['Expense', ['expenses.record', 'expenses.approve', 'ledgers.view'], ''],
     'paper' => ['Receipt or invoice', ['expenses.record', 'expenses.approve', 'ledgers.view'], ''],
@@ -160,6 +165,16 @@ try {
         }
     } elseif ($requested === 'setup') {
         throw new Rejected('Setup is no longer available.', 404);
+    } elseif ($requested === 'address') {
+        // Opened from a message, with or without being signed in. Opening the link changes nothing; the button does.
+        $user = null;
+        $page = 'address';
+        $do = queryText('do', '/^(confirm|stop)$/D');
+        $key = queryText('key', '/^[0-9a-f]{32,64}$/D');
+        $data = $do === '' && isset($_SESSION['answered']) ? ['done' => $_SESSION['answered']] : ['do' => $do, 'person' => (new Mailer($db))->person($do, queryId('id'), $key)];
+        if (!isset($data['done']) && !$data['person']) {
+            throw new Rejected('This link is no longer valid. Ask the hotel to send a new one.', 404);
+        }
     } elseif (!$user) {
         if ($requested !== 'login') {
             if ($method === 'POST') {
@@ -289,6 +304,13 @@ try {
         }
     }
 
+    if ($page === 'mail' && $user && $property) {
+        $reports = (new Reports($db, $user, $property, $platform->organization($user)['outlets']))->available();
+        $mailer = new Mailer($db);
+        $data = ['reports' => $reports, 'ready' => Smtp::configured() !== null, 'schedules' => $mailer->schedules((int)$property['id'], $reports), 'sends' => $mailer->sends((int)$property['id'], $reports),
+            'categories' => (new Catalog($db))->categories((int)$property['id']), 'today' => (new Books($db))->today((int)$property['id'])];
+    }
+
     if ($method === 'POST') {
         $submitted = $_POST['csrf'] ?? null;
         if (!is_string($submitted) || !hash_equals($csrf, $submitted)) {
@@ -304,8 +326,16 @@ try {
             $platform->login($_SERVER['REMOTE_ADDR'] ?? 'unknown');
             go('home');
         }
+        if ($page === 'address' && $action === $data['do']) {
+            $_SESSION['answered'] = (new Mailer($db))->answer($action, queryId('id'), $key);
+            go('address');
+        }
         if (!$user) {
             throw new Rejected('Unknown action.', 404);
+        }
+        if ($page === 'mail' && in_array($action, Mailer::ACTIONS, true)) {
+            $_SESSION['flash'] = $mailer->action($action, $user, $property, $reports);
+            go('mail');
         }
         if (isset(Pos::ACTIONS[$action])) {
             if (!$pos) {

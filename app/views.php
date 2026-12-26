@@ -109,7 +109,7 @@ function renameForm(string $action, array $location, string $label): void { ?>
       </form>
     </details>
 <?php }
-$title = $pages[$page][0] ?? ['login' => 'Sign in', 'setup' => 'Set up your property'][$page] ?? 'Request status';
+$title = $pages[$page][0] ?? ['login' => 'Sign in', 'setup' => 'Set up your property', 'address' => 'Reports by email'][$page] ?? 'Request status';
 $branding = $property['name'] ?? 'Hotel Management';
 ?>
 <!doctype html>
@@ -194,6 +194,11 @@ $may = static fn(string|array $permission): bool => $signedIn && Platform::allow
       </ul><p id="demo-feedback" role="status"></p>
     </section>
     <?php endif; ?>
+    <?php elseif ($page === 'address' && isset($data['done'])): ?><p class="notice" role="status"><?= e($data['done']) ?></p>
+    <?php elseif ($page === 'address' && !empty($data['person'])): $confirming = $data['do'] === 'confirm'; ?>
+    <form method="post" class="card"><?php formToken($data['do']); ?><h2><?= e($data['person']['business']) ?></h2>
+      <p><?= $confirming ? 'Send reports to' : 'Stop sending reports to' ?> <b><?= e($data['person']['email']) ?></b>?</p>
+      <button><?= $confirming ? 'Yes, send them' : 'Stop the emails' ?></button></form>
     <?php elseif ($page === 'home'): ?>
     <?php if (!empty($user['demo_account'])): ?><p class="notice">Demo account · Sample hotel data</p><?php endif; ?>
     <p>Welcome, <?= e($user['name']) ?>. You’re signed in as <strong><?= e($user['role_name']) ?></strong>.</p>
@@ -307,7 +312,7 @@ $may = static fn(string|array $permission): bool => $signedIn && Platform::allow
     <thead><tr><th>Time (UTC)</th><th>Actor</th><th>Action</th><th>Record ID</th></tr></thead><tbody>
     <?php foreach ($data['events'] as $event): ?><tr><td><?= e($event['occurred_at']) ?></td><td><?= e($event['username']) ?></td><td><?= e($event['action']) ?></td><td><?= e($event['subject_id']) ?></td></tr><?php endforeach; ?>
     </tbody></table></section>
-    <?php elseif (in_array($page, ['catalog', 'stock', 'sales', 'reports', 'expenses', 'expense', 'banking', 'budgets', 'theme', 'updates'], true) && ($data || $page === 'theme')): require __DIR__ . '/views/' . $page . '.php'; ?>
+    <?php elseif (in_array($page, ['catalog', 'stock', 'sales', 'reports', 'mail', 'expenses', 'expense', 'banking', 'budgets', 'theme', 'updates'], true) && ($data || $page === 'theme')): require __DIR__ . '/views/' . $page . '.php'; ?>
     <?php else: ?><a href="?">Return to start</a><?php endif; ?>
     <?php endif; ?>
   </main>

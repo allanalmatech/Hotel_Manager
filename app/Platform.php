@@ -22,6 +22,7 @@ final class Platform
         'expenses.approve' => 'Approve expenses and money moves',
         'money.move' => 'Record banking and other money moves',
         'ledgers.view' => 'See ledgers, profit and balance reports',
+        'reports.send' => 'Send reports by email',
         'books.close' => 'Set budgets and spending limits, and close the books',
         'property.manage' => 'Edit business profile, departments and outlets',
         'accounts.manage' => 'Create, disable and reset staff accounts',
@@ -33,7 +34,7 @@ final class Platform
         'refunds.execute', 'tills.review', 'reports.view', 'stock.request', 'stock.adjust', 'catalog.propose', 'expenses.record', 'expenses.approve', 'money.move'];
     private const TEMPLATES = [
         'Admin' => ['workspace.view', 'property.manage', 'audit.view', 'catalog.manage', 'stock.adjust', 'orders.create',
-            'orders.cancel.request', 'orders.cancel.approve', 'tills.review', 'reports.view', 'expenses.record', 'expenses.approve', 'ledgers.view'],
+            'orders.cancel.request', 'orders.cancel.approve', 'tills.review', 'reports.view', 'expenses.record', 'expenses.approve', 'ledgers.view', 'reports.send'],
         'Manager' => ['workspace.view', 'reports.view', 'catalog.propose', 'stock.adjust', 'orders.create', 'payments.collect', 'orders.cancel.request',
             'orders.cancel.approve', 'refunds.execute', 'tills.review', 'expenses.record', 'expenses.approve'],
         'Supervisor' => ['workspace.view', 'orders.create', 'orders.cancel.request', 'catalog.propose', 'stock.request', 'expenses.record'],
@@ -200,7 +201,7 @@ final class Platform
         if (!isset($_SESSION['uid'])) {
             return null;
         }
-        $user = $this->db->one('SELECT u.*, r.name AS role_name, r.protected_role FROM users u JOIN roles r ON r.id = u.role_id AND r.property_id = u.property_id WHERE u.id = ? AND u.active = 1', [$_SESSION['uid']]);
+        $user = $this->member($_SESSION['uid']);
         $now = time();
         if (!$user || ($user['demo_account'] && !$this->demoEnabled((int)$user['property_id'])) || (int)$user['session_version'] !== $_SESSION['version'] || $now - $_SESSION['seen'] > 1800 || $now - $_SESSION['started'] > 28800) {
             session_regenerate_id(true);
@@ -208,9 +209,18 @@ final class Platform
             return null;
         }
         $_SESSION['seen'] = $now;
-        unset($user['password_hash']);
-        $user['grants'] = $this->grants((int)$user['role_id']);
         return $user;
+    }
+
+    /** An active member of staff with their role and permissions, or null. */
+    public function member(int $id): ?array
+    {
+        $user = $this->db->one('SELECT u.*, r.name AS role_name, r.protected_role FROM users u JOIN roles r ON r.id = u.role_id AND r.property_id = u.property_id WHERE u.id = ? AND u.active = 1', [$id]);
+        if (!$user) {
+            return null;
+        }
+        unset($user['password_hash']);
+        return $user + ['grants' => $this->grants((int)$user['role_id'])];
     }
 
     private function grants(int $role): array

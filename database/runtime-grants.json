@@ -32,5 +32,9 @@
     "expense_files": ["SELECT", "INSERT"],
     "accounts": ["SELECT", "INSERT", "UPDATE"],
     "expenses": ["SELECT", "INSERT", "UPDATE"],
-    "money_moves": ["SELECT", "INSERT", "UPDATE"]
+    "money_moves": ["SELECT", "INSERT", "UPDATE"],
+    "report_recipients": ["SELECT", "INSERT", "UPDATE"],
+    "report_schedules": ["SELECT", "INSERT", "UPDATE"],
+    "report_schedule_recipients": ["SELECT", "INSERT"],
+    "report_sends": ["SELECT", "INSERT", "UPDATE"]
 }

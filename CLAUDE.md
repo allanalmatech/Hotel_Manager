@@ -22,8 +22,9 @@ The ZIP can be extracted into an empty folder and run on its own. For the origin
 | Updates from Git | `app/Updates.php` (web request only), `app/Updater.php` and `bin/update.php` (helper outside the web process), `app/maintenance.php`; see `docs/updates.md`. List new tables in `database/runtime-grants.json` and manual server work in `database/server-changes.json` |
 | Themes | `app/Themes.php`, `public/themes.css`, `app/views/theme.php`; ten themes with frosted glass, a business default and a personal choice. New styles must use the colour tokens |
 | Finance | `app/Books.php` (journal), `app/Finance.php` (expenses, banking, budgets, closing), `app/Reports.php`, `app/Pdf.php` |
-| Schema | `database/migrations/001_platform.sql`, `002_organization.sql`, `003_demo.sql`, `004_catalog_pos.sql`, `005_finance.sql`, `006_themes.sql`; checksummed CLI application through `bin/hms.php` |
-| Tests | `tests/run.sh` runs `platform-http.php`, `pos-http.php`, `finance-http.php`, `upgrade.php` and `updates.php` against disposable schemas, and `themes.php` for colour contrast |
+| Email reports | `app/Mailer.php`, `app/Smtp.php`, `bin/send-reports.php` (cron) |
+| Schema | `database/migrations/001_platform.sql`, `002_organization.sql`, `003_demo.sql`, `004_catalog_pos.sql`, `005_finance.sql`, `006_themes.sql`, `007_report_emails.sql`; checksummed CLI application through `bin/hms.php` |
+| Tests | `tests/run.sh` runs `platform-http.php`, `pos-http.php`, `finance-http.php`, `mail-http.php`, `upgrade.php` and `updates.php` against disposable schemas, and `themes.php` for colour contrast |
 
 Keep the numbered migrations immutable. Use a separate disposable schema for testing, and do not pass the hosted demo schema to integration tests. The demo defaults to on only when a fresh `_demo` schema is installed with the explicit demo environment settings. Preserve the demo accounts' read-only boundary as new modules are added.
 
@@ -36,5 +37,5 @@ The app is installed in `<app-dir>`; Nginx serves `<app-dir>/public` via a dedic
 ## Next checkpoint
 
 1. Rehearse backup and restore, and run the app with the restricted runtime grants in `docs/deployment.md` on Apache. The platform, POS and `001`-to-current upgrade tests pass locally with `tests/run.sh`; the hosted demo does not have migrations `004` and `005` yet.
-2. Add scheduled email reports on top of `app/Reports.php`, then PMS in roadmap order. New money events must post through `Books::post` in the same transaction. Take the next free migration number at merge time; `006` is reserved for themes.
+2. Build PMS (rooms, bookings, guest bills) in roadmap order. New money events must post through `Books::post` in the same transaction. Take the next free migration number at merge time; `006` is reserved for themes.
 3. Resume the unfinished G0/G1 work. Get a sanitized legacy schema and representative fixtures from the owner before importing legacy data. Keep the public site labeled as a demo and record actual gate results before claiming a release.

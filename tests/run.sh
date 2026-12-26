@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Runs every test, or the ones named: tests/run.sh [platform] [pos] [finance] [upgrade] [themes] [updates]
+# Runs every test, or the ones named: tests/run.sh [platform] [pos] [finance] [mail] [upgrade] [themes] [updates]
 # Needs a local MySQL account in HMS_DB_USER/HMS_DB_PASSWORD that may create and drop schemas called hms_*_test.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -26,18 +26,29 @@ run_http() { # name port
   return $status
 }
 
+# A stand-in mail server on this machine keeps every message in a folder. Nothing leaves the machine.
+run_mail() {
+  export HMS_MAIL_HOST=127.0.0.1 HMS_MAIL_PORT=8196 HMS_MAIL_SECURITY=none HMS_MAIL_USER=mailer HMS_MAIL_PASSWORD=synthetic HMS_MAIL_FROM=reports@hotel.test HMS_APP_URL=http://127.0.0.1:8194 HMS_TEST_MAILBOX="$work/mailbox"
+  mkdir "$HMS_TEST_MAILBOX"
+  php tests/mail-server.php & local sink=$!
+  local status=0; run_http mail 8194 || status=$?
+  kill $sink 2>/dev/null || true
+  return $status
+}
+
 run_upgrade() { export HMS_DB_NAME=hms_upgrade_test; fresh_schema "$HMS_DB_NAME"; php tests/upgrade.php; }
 
 # Needs an account that may also create a database account and grant rights to it.
 run_updates() { export HMS_DB_NAME=hms_updates_test; fresh_schema "$HMS_DB_NAME"; php tests/updates.php; }
 
-[ $# -gt 0 ] || set -- platform pos finance upgrade themes updates
+[ $# -gt 0 ] || set -- platform pos finance mail upgrade themes updates
 declare -A jobs
 for name in "$@"; do
   case $name in
     platform) run_http platform 8191 & ;;
     pos) run_http pos 8192 & ;;
     finance) run_http finance 8193 & ;;
+    mail) run_mail & ;;
     upgrade) run_upgrade & ;;
     themes) php tests/themes.php & ;;
     updates) run_updates & ;;
