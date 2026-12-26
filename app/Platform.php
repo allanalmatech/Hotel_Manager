@@ -260,6 +260,13 @@ final class Platform
         return $this->db->one('SELECT * FROM properties WHERE id = ?', [(int)$user['property_id']]);
     }
 
+    /** Works before migration 006 too, because missing columns fall back to the built-in look. */
+    public function theme(?array $user): string
+    {
+        $property = $this->db->one('SELECT * FROM properties WHERE id = ?', [(int)($user['property_id'] ?? 1)]);
+        return Themes::pick($user['theme'] ?? null, $property['theme'] ?? null);
+    }
+
     private function stepUp(array $user): void
     {
         $current = $this->db->one('SELECT password_hash FROM users WHERE id = ? AND active = 1', [(int)$user['id']]);
@@ -280,13 +287,14 @@ final class Platform
             'save-item', 'withdraw-item' => ['catalog.manage', 'catalog.propose'],
             'adjust-stock', 'decide-stock' => 'stock.adjust',
             'request-stock' => 'stock.request',
-            'change-password', 'logout', 'toggle-help' => 'workspace.view',
+            'set-business-theme' => 'property.manage',
+            'change-password', 'logout', 'toggle-help', 'set-theme' => 'workspace.view',
             default => throw new Rejected('Unknown action.', 404),
         };
         if (!self::allows($user, $needed, $property)) {
             throw new Rejected('You do not have permission for this action.', 403);
         }
-        if ((in_array($action, ['change-password', 'toggle-help'], true) && $user['demo_account']) || ($action === 'set-demo' && !self::canManageDemo($user))) {
+        if ((in_array($action, ['change-password', 'toggle-help', 'set-theme'], true) && $user['demo_account']) || ($action === 'set-demo' && !self::canManageDemo($user))) {
             throw new Rejected('This action is not available to this account.', 403);
         }
         if (in_array($action, ['change-password', 'create-role', 'update-role', 'create-account', 'disable-account', 'reset-account', 'rescope-account', 'set-demo'], true)) {
@@ -306,6 +314,13 @@ final class Platform
                         break;
                     case 'toggle-help':
                         $this->db->run('UPDATE users SET help_enabled = 1 - help_enabled WHERE id = ?', [$actor]);
+                        break;
+                    case 'set-theme':
+                        $this->db->run('UPDATE users SET theme = ? WHERE id = ?', [($_POST['theme'] ?? '') === 'business' ? null : Themes::submitted(), $actor]);
+                        break;
+                    case 'set-business-theme':
+                        $this->db->run('UPDATE properties SET theme = ? WHERE id = ?', [Themes::submitted(), $property]);
+                        $subject = $property;
                         break;
                     case 'add-starter-categories':
                     case 'save-category':

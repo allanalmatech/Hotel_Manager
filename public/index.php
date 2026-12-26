@@ -15,6 +15,7 @@ require __DIR__ . '/../app/Money.php';
 require __DIR__ . '/../app/Catalog.php';
 require __DIR__ . '/../app/Pos.php';
 require __DIR__ . '/../app/Platform.php';
+require __DIR__ . '/../app/Themes.php';
 
 ini_set('display_errors', '0');
 header('Cache-Control: no-store');
@@ -75,6 +76,7 @@ $pages = [
     'roles' => ['Roles', 'roles.create', 'shield'],
     'demo' => ['Demo mode', 'accounts.manage', 'eye'],
     'audit' => ['Activity log', 'audit.view', 'clock'],
+    'theme' => ['Look and colours', 'workspace.view', 'palette'],
     'password' => ['Password', 'workspace.view', 'key'],
 ];
 $page = 'unavailable';
@@ -84,6 +86,7 @@ $flash = '';
 $csrf = '';
 $data = [];
 $pos = null;
+$theme = Hms\Themes::FALLBACK;
 
 try {
     $secure = !empty($_SERVER['HTTPS']) && strtolower($_SERVER['HTTPS']) !== 'off';
@@ -103,11 +106,12 @@ try {
     $platform = new Platform($db);
     $installed = $platform->installed();
     $user = $installed ? $platform->currentUser() : null;
+    $theme = $installed ? $platform->theme($user) : $theme;
     if (!Platform::canManageDemo($user)) {
         unset($pages['demo']);
     }
     if (!empty($user['demo_account'])) {
-        unset($pages['password']);
+        unset($pages['password'], $pages['theme']);
     }
     $csrf = $_SESSION['csrf'] ??= bin2hex(random_bytes(32));
     $requested = $_GET['page'] ?? ($installed ? ($user ? 'home' : 'login') : 'setup');

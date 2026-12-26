@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Runs every test, or the ones named: tests/run.sh [platform] [pos] [upgrade]
+# Runs every test, or the ones named: tests/run.sh [platform] [pos] [upgrade] [themes]
 # Needs a local MySQL account in HMS_DB_USER/HMS_DB_PASSWORD that may create and drop schemas called hms_*_test.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -28,13 +28,14 @@ run_http() { # name port
 
 run_upgrade() { export HMS_DB_NAME=hms_upgrade_test; fresh_schema "$HMS_DB_NAME"; php tests/upgrade.php; }
 
-[ $# -gt 0 ] || set -- platform pos upgrade
+[ $# -gt 0 ] || set -- platform pos upgrade themes
 declare -A jobs
 for name in "$@"; do
   case $name in
     platform) run_http platform 8191 & ;;
     pos) run_http pos 8192 & ;;
     upgrade) run_upgrade & ;;
+    themes) php tests/themes.php & ;;
     *) echo "Unknown test: $name" >&2; exit 2 ;;
   esac
   jobs[$name]=$!

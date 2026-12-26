@@ -2,6 +2,14 @@
 
 Update this file in the same change as implementation work. Record what changed, the checks actually run, blockers, and the next step. The roadmap and detailed gate checklist remain in [`ROADMAP.md`](ROADMAP.md) and [`toDo.md`](toDo.md).
 
+## 2026-12-26 — Ten themes and frosted glass
+
+- Added ten themes (seven light, three dark) in `public/themes.css` and `app/Themes.php`, and a **Look and colours** page. Each person can pick their own; anyone with `property.manage` sets the business default, which the sign-in page also uses. Migration `006_themes.sql` stores both choices.
+- Large panels are frosted glass. Tiles and buttons are see-through without blur to keep slow tills quick. Browsers without support, and devices set to reduce transparency, get solid panels. Paper always uses the light colours.
+- `platform.css` now has `--solid`, `--on-brand` and `--on-accent`. Use tokens, not `#fff` or `#000`, in new styles, or the dark themes break.
+- **Checks run** on PHP 8.3 and MySQL 8.0: `tests/run.sh`, including the new `themes` check (4.5:1 text contrast in every theme on glass, solid panels and backdrop) and theme permissions in the platform test. Looked at the till in all ten themes and at payment, receipt, print, order and phone screens in Chromium.
+- **Not checked:** Safari, Firefox, a real low-powered till. The hosted demo is not updated by this change; it needs `php bin/hms.php upgrade`.
+
 ## 2026-12-26 — Catalog, stock and point of sale
 
 - **Target:** the "Next checkpoint" verification, then the core of P2 (catalog, stock, POS, till, cancellation, receipts).

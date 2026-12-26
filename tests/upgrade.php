@@ -10,7 +10,7 @@ if (!str_ends_with(getenv('HMS_DB_NAME') ?: '', '_test')) {
     fwrite(STDERR, "Use a disposable _test database.\n");
     exit(2);
 }
-foreach (['Core', 'Organization', 'Demo', 'Money', 'Catalog', 'Pos', 'Platform'] as $file) {
+foreach (['Core', 'Organization', 'Demo', 'Money', 'Catalog', 'Pos', 'Platform', 'Themes'] as $file) {
     require __DIR__ . "/../app/$file.php";
 }
 use Hms\Db;
@@ -76,7 +76,7 @@ $before = [$db->all($staff), $db->all('SELECT * FROM audit_events ORDER BY id'),
 expect(hms('health')[0] === 1, 'Health must report the pending upgrade');
 expect(hms('prepare')[0] === 1, 'Prepare must not upgrade an installed schema');
 [$status, $output] = hms('upgrade');
-expect($status === 0 && substr_count($output, 'Applied') === 3, "Upgrade failed: $output");
+expect($status === 0 && substr_count($output, 'Applied') === 4, "Upgrade failed: $output");
 [$status, $output] = hms('upgrade');
 expect($status === 0 && str_contains($output, 'up to date'), 'A second upgrade must change nothing');
 expect(hms('health')[0] === 0, 'Health failed after the upgrade');
