@@ -6,14 +6,17 @@ use Hms\Db;
 use Hms\Platform;
 use Hms\Pos;
 use Hms\Rejected;
+use Hms\Updates;
 use function Hms\input;
 
+require __DIR__ . '/../app/maintenance.php';
 require __DIR__ . '/../app/Core.php';
 require __DIR__ . '/../app/Organization.php';
 require __DIR__ . '/../app/Demo.php';
 require __DIR__ . '/../app/Money.php';
 require __DIR__ . '/../app/Catalog.php';
 require __DIR__ . '/../app/Pos.php';
+require __DIR__ . '/../app/Updates.php';
 require __DIR__ . '/../app/Platform.php';
 
 ini_set('display_errors', '0');
@@ -74,6 +77,7 @@ $pages = [
     'accounts' => ['Staff accounts', 'accounts.manage', 'people'],
     'roles' => ['Roles', 'roles.create', 'shield'],
     'demo' => ['Demo mode', 'accounts.manage', 'eye'],
+    'updates' => ['Updates', 'accounts.manage', 'download'],
     'audit' => ['Activity log', 'audit.view', 'clock'],
     'password' => ['Password', 'workspace.view', 'key'],
 ];
@@ -105,6 +109,9 @@ try {
     $user = $installed ? $platform->currentUser() : null;
     if (!Platform::canManageDemo($user)) {
         unset($pages['demo']);
+    }
+    if (!Updates::allowed($user)) {
+        unset($pages['updates']);
     }
     if (!empty($user['demo_account'])) {
         unset($pages['password']);
@@ -170,6 +177,8 @@ try {
             exit($jpeg);
         } elseif ($page === 'roles') {
             $data = ['roles' => $platform->roles($user)];
+        } elseif ($page === 'updates') {
+            $data = (new Updates())->view();
         } elseif ($page === 'audit') {
             $data = ['events' => $platform->events($user)];
         }
@@ -243,7 +252,7 @@ try {
             $_SESSION = $action === 'logout' ? [] : ['flash' => 'Password updated. Sign in again.'];
             go('login');
         }
-        $_SESSION['flash'] = $action === 'toggle-help' ? '' : 'Changes saved.';
+        $_SESSION['flash'] = in_array($action, ['toggle-help', 'check-updates', 'install-update'], true) ? '' : 'Changes saved.';
         go($page . (in_array($page, ['order', 'receipt'], true) ? '&id=' . queryId('id') : ''));
     }
     $flash = $_SESSION['flash'] ?? '';

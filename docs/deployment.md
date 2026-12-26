@@ -36,10 +36,14 @@ ssh -i "<path-to-your-key>" <ssh-user>@<server-ip>
    | `catalog_prices`, `stock_movements` | `SELECT`, `INSERT`, `DELETE` (deleted only when a suggestion that was never approved is withdrawn) |
    | `payments`, `refunds` | `SELECT`, `INSERT` |
 
+   The same list is in `database/runtime-grants.json`. With migration credentials that hold the grant option, `HMS_RUNTIME_ACCOUNT=<web-db-user>@<host> php bin/hms.php grants` applies it. It never removes rights, so still revoke the setup-only ones.
+
    Normal requests do not alter the schema. The migration identity needs DDL and migration registry write access for the dedicated schema and should not be configured in PHP's runtime environment. If initial DDL fails partway through, inspect the errors and use a fresh dedicated schema for a first install. Do not drop the current schema or reuse a live legacy database as a recovery step.
 6. Run `php bin/hms.php health`. Verify HTTPS, owner sign-in, staff permission denial, and that `/?page=setup` returns 404 after setup. Requests for source paths (`/config/db.php`, `/sauna.sql`, `/.git/config`, `/bin/hms.php`) must not serve those files. Confirm setup-only DB grants have been revoked.
 
 ## Upgrade an installed HMS schema
+
+Once [updates from Git](updates.md) are set up, the Super Admin can do this from the **Updates** page, including the backup and database rights. The steps below are the manual way.
 
 Take the HMS site offline and verify a restorable database backup before changing code or schema. With the new release and migration credentials, run `php bin/hms.php upgrade`, apply any added runtime grants, then run `php bin/hms.php health`. Verify sign-in and scoped access before reopening the site. Migration `002_organization.sql` leaves existing accounts property-scoped; review and explicitly narrow staff assignments as appropriate. Migration `004_catalog_pos.sql` adds the selling tables and gives the new permissions to the matching starter roles; review those roles and add the runtime grants above. Product pictures need `file_uploads` on and `upload_max_filesize` of at least 5M. `prepare` will not upgrade a live installation. If `upgrade` fails partway through, it records an interrupted migration and refuses to replay it. Restore the pre-upgrade backup and matching application code before retrying. This process applies only to HMS schemas; it does not import the Sauna Manager schema.
 

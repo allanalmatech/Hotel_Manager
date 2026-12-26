@@ -275,7 +275,7 @@ final class Platform
         $needed = match ($action) {
             'save-business', 'create-department', 'create-outlet', 'rename-department', 'rename-outlet' => 'property.manage',
             'create-role', 'update-role' => 'roles.create',
-            'create-account', 'disable-account', 'reset-account', 'rescope-account', 'set-demo' => 'accounts.manage',
+            'create-account', 'disable-account', 'reset-account', 'rescope-account', 'set-demo', 'check-updates', 'install-update' => 'accounts.manage',
             'add-starter-categories', 'save-category', 'decide-items' => 'catalog.manage',
             'save-item', 'withdraw-item' => ['catalog.manage', 'catalog.propose'],
             'adjust-stock', 'decide-stock' => 'stock.adjust',
@@ -286,14 +286,16 @@ final class Platform
         if (!self::allows($user, $needed, $property)) {
             throw new Rejected('You do not have permission for this action.', 403);
         }
-        if ((in_array($action, ['change-password', 'toggle-help'], true) && $user['demo_account']) || ($action === 'set-demo' && !self::canManageDemo($user))) {
+        if ((in_array($action, ['change-password', 'toggle-help'], true) && $user['demo_account']) || ($action === 'set-demo' && !self::canManageDemo($user))
+            || (in_array($action, ['check-updates', 'install-update'], true) && !Updates::allowed($user))) {
             throw new Rejected('This action is not available to this account.', 403);
         }
-        if (in_array($action, ['change-password', 'create-role', 'update-role', 'create-account', 'disable-account', 'reset-account', 'rescope-account', 'set-demo'], true)) {
+        if (in_array($action, ['change-password', 'create-role', 'update-role', 'create-account', 'disable-account', 'reset-account', 'rescope-account', 'set-demo', 'install-update'], true)) {
             $this->loginQuota('step-up:' . $actor, 'step-up:' . ($_SERVER['REMOTE_ADDR'] ?? 'unknown'), 16);
         }
+        $updateRequest = null;
         try {
-            $this->db->transaction(function () use ($action, $user, $actor, $property): void {
+            $this->db->transaction(function () use ($action, $user, $actor, $property, &$updateRequest): void {
                 // Serialize identity mutations and re-check the actor under the lock.
                 $this->db->one('SELECT id FROM properties WHERE id = ? FOR UPDATE', [$property]);
                 $live = $this->db->one('SELECT id FROM users WHERE id = ? AND active = 1 AND session_version = ?', [$actor, $_SESSION['version']]);
@@ -337,6 +339,12 @@ final class Platform
                         }
                         $this->db->run('UPDATE properties SET demo_preview = ? WHERE id = ?', [(int)$enabled, $property]);
                         $subject = (int)$enabled;
+                        break;
+                    case 'install-update':
+                        $this->stepUp($user);
+                        // no break
+                    case 'check-updates':
+                        $updateRequest = (new Updates())->validate($action);
                         break;
                     case 'change-password':
                         $this->stepUp($user);
@@ -414,6 +422,10 @@ final class Platform
                 throw new Rejected('That name or code is already in use.', 409);
             }
             throw $error;
+        }
+        if ($updateRequest) {
+            // Only after the activity log entry is safely stored.
+            (new Updates())->request($updateRequest);
         }
     }
 

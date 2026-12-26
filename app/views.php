@@ -118,6 +118,7 @@ $branding = $property['name'] ?? 'Hotel Management';
   <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
   <title><?= e($title) ?> · Hotel Management</title>
   <link rel="stylesheet" href="./platform.css">
+  <?php if ($page === 'updates' && !empty($data['busy'])): ?><meta http-equiv="refresh" content="5;url=?page=updates"><?php endif; ?>
   <?php if (!empty($data['demo_profiles'])): ?><script src="./demo-login.js" defer></script><?php endif; ?>
   <?php if ($errorMessage === '' && in_array($page, ['pos', 'receipt'], true)): ?><script src="./<?= $page ?>.js" defer></script><?php endif; ?>
 </head>
@@ -303,7 +304,7 @@ $may = static fn(string|array $permission): bool => $signedIn && Platform::allow
     <thead><tr><th>Time (UTC)</th><th>Actor</th><th>Action</th><th>Record ID</th></tr></thead><tbody>
     <?php foreach ($data['events'] as $event): ?><tr><td><?= e($event['occurred_at']) ?></td><td><?= e($event['username']) ?></td><td><?= e($event['action']) ?></td><td><?= e($event['subject_id']) ?></td></tr><?php endforeach; ?>
     </tbody></table></section>
-    <?php elseif (in_array($page, ['catalog', 'stock', 'sales'], true)): require __DIR__ . '/views/' . $page . '.php'; ?>
+    <?php elseif (in_array($page, ['catalog', 'stock', 'sales', 'updates'], true)): require __DIR__ . '/views/' . $page . '.php'; ?>
     <?php else: ?><a href="?">Return to start</a><?php endif; ?>
     <?php endif; ?>
   </main>

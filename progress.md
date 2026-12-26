@@ -2,6 +2,14 @@
 
 Update this file in the same change as implementation work. Record what changed, the checks actually run, blockers, and the next step. The roadmap and detailed gate checklist remain in [`ROADMAP.md`](ROADMAP.md) and [`toDo.md`](toDo.md).
 
+## 2026-12-26 — Updates from Git
+
+- Added an **Updates** page for the Super Admin and `bin/update.php`, a helper that runs outside the web process. It follows one configured repository and branch, makes a database backup before migrations, gives the web account rights to new tables, and puts the previous version and data back if a step fails. See [`docs/updates.md`](docs/updates.md).
+- Added `hms.php grants` with `database/runtime-grants.json`, and `database/server-changes.json` for releases that need manual server work. No migration.
+- **Checks run** on PHP 8.3 and MySQL 8.0: all four `tests/run.sh` suites passed. The new `updates` suite installs from a throwaway repository, runs the site with the restricted runtime grants, and covers refusals, forged requests, a failed migration, an interrupted update and a failed rollback. Page checked in Chromium at 1280 and 390 pixels wide.
+- **Not checked:** the systemd units, the Nginx rule and the separate Linux accounts in `docs/updates.md`, MariaDB, and fetching over HTTPS from GitHub through the helper. The server has not been set up for this.
+- **Next:** follow `docs/updates.md` on the server, then try one small update from the page.
+
 ## 2026-12-26 — Catalog, stock and point of sale
 
 - **Target:** the "Next checkpoint" verification, then the core of P2 (catalog, stock, POS, till, cancellation, receipts).

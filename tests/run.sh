@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# Runs every test, or the ones named: tests/run.sh [platform] [pos] [upgrade]
+# Runs every test, or the ones named: tests/run.sh [platform] [pos] [upgrade] [updates]
 # Needs a local MySQL account in HMS_DB_USER/HMS_DB_PASSWORD that may create and drop schemas called hms_*_test.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 : "${HMS_DB_USER:?Set HMS_DB_USER to a local test account}"
 export HMS_DB_HOST="${HMS_DB_HOST:-127.0.0.1}" HMS_ALLOW_LOOPBACK_HTTP=1 PHP_CLI_SERVER_WORKERS=4
-unset HMS_DEMO_MODE HMS_DEMO_SECRET
+unset HMS_DEMO_MODE HMS_DEMO_SECRET HMS_UPDATE_DIR
 work=$(mktemp -d)
 trap 'pkill -P $$ 2>/dev/null || true; rm -rf "$work"' EXIT
 
@@ -28,13 +28,17 @@ run_http() { # name port
 
 run_upgrade() { export HMS_DB_NAME=hms_upgrade_test; fresh_schema "$HMS_DB_NAME"; php tests/upgrade.php; }
 
-[ $# -gt 0 ] || set -- platform pos upgrade
+# Needs an account that may also create a database account and grant rights to it.
+run_updates() { export HMS_DB_NAME=hms_updates_test; fresh_schema "$HMS_DB_NAME"; php tests/updates.php; }
+
+[ $# -gt 0 ] || set -- platform pos upgrade updates
 declare -A jobs
 for name in "$@"; do
   case $name in
     platform) run_http platform 8191 & ;;
     pos) run_http pos 8192 & ;;
     upgrade) run_upgrade & ;;
+    updates) run_updates & ;;
     *) echo "Unknown test: $name" >&2; exit 2 ;;
   esac
   jobs[$name]=$!

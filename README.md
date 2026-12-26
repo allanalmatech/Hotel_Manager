@@ -3,6 +3,7 @@
 Core PHP and MySQLi expansion of Sauna Manager. Working today: installation, staff and roles, departments and outlets, products and services, stock per outlet, the point of sale, receipts, tills, cancellation approval, refunds and a sales report. Bookings, expenses, ledgers, emailed reports and HR are still to come, so it is not yet a full hotel release.
 
 - [Setup and deployment](docs/deployment.md), including XAMPP and the planned Cloudflare host
+- [Updates from Git](docs/updates.md), installed by the Super Admin from the **Updates** page
 - [Baseline audit and migration decisions](docs/baseline-audit.md)
 - [Implementation progress](progress.md) · [Detailed checklist](toDo.md) · [Product roadmap](ROADMAP.md)
 
@@ -26,7 +27,7 @@ Open `http://127.0.0.1:8187/`, use the short-lived setup token displayed by `pre
 
 PHP needs `mysqli`, `mbstring` and `gd` (for product pictures).
 
-To run the tests, give a local MySQL account rights on schemas called `hms_%`, set `HMS_DB_USER` and `HMS_DB_PASSWORD`, then run `tests/run.sh` from Bash. It drops and creates `hms_platform_test`, `hms_pos_test` and `hms_upgrade_test`. Name one to run it alone, for example `tests/run.sh pos`. Never point it at a server that holds real data.
+To run the tests, give a local MySQL account rights on schemas called `hms_%`, set `HMS_DB_USER` and `HMS_DB_PASSWORD`, then run `tests/run.sh` from Bash. It drops and creates `hms_platform_test`, `hms_pos_test`, `hms_upgrade_test` and `hms_updates_test`. The `updates` test also creates and drops the database account `hms_updates_web`, so it needs `CREATE USER` and the grant option. Name one to run it alone, for example `tests/run.sh pos`. Never point it at a server that holds real data.
 
 ## Access in this milestone
 

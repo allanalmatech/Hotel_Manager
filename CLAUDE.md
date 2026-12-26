@@ -19,8 +19,9 @@ The ZIP can be extracted into an empty folder and run on its own. For the origin
 | Work locations | `app/Organization.php`; property, department and outlet assignments and filtered workspaces |
 | Demo | `app/Demo.php`, `public/demo-login.js`; dedicated synthetic accounts with read-only, outlet-scoped access, owner-only switch and login autofill |
 | Catalog, stock and POS | `app/Catalog.php`, `app/Pos.php`, `app/Money.php`, `app/views/`, `public/pos.js`; orders, payments, receipts, tills, cancellation approval, refunds, sales report |
+| Updates from Git | `app/Updates.php` (web request only), `app/Updater.php` and `bin/update.php` (helper outside the web process), `app/maintenance.php`; see `docs/updates.md`. List new tables in `database/runtime-grants.json` and manual server work in `database/server-changes.json` |
 | Schema | `database/migrations/001_platform.sql`, `002_organization.sql`, `003_demo.sql`, `004_catalog_pos.sql`; checksummed CLI application through `bin/hms.php` |
-| Tests | `tests/run.sh` runs `platform-http.php`, `pos-http.php` and `upgrade.php` against disposable schemas |
+| Tests | `tests/run.sh` runs `platform-http.php`, `pos-http.php`, `upgrade.php` and `updates.php` against disposable schemas |
 
 Keep the numbered migrations immutable. Use a separate disposable schema for testing, and do not pass the hosted demo schema to integration tests. The demo defaults to on only when a fresh `_demo` schema is installed with the explicit demo environment settings. Preserve the demo accounts' read-only boundary as new modules are added.
 

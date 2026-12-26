@@ -10,7 +10,7 @@ if (!str_ends_with(getenv('HMS_DB_NAME') ?: '', '_test')) {
     fwrite(STDERR, "Use a disposable _test database.\n");
     exit(2);
 }
-foreach (['Core', 'Organization', 'Demo', 'Money', 'Catalog', 'Pos', 'Platform'] as $file) {
+foreach (['Core', 'Organization', 'Demo', 'Money', 'Catalog', 'Pos', 'Updates', 'Platform'] as $file) {
     require __DIR__ . "/../app/$file.php";
 }
 use Hms\Db;
@@ -83,6 +83,12 @@ expect(hms('health')[0] === 0, 'Health failed after the upgrade');
 
 $after = [$db->all($staff), $db->all('SELECT * FROM audit_events ORDER BY id'), $db->all('SELECT id, name, currency, timezone FROM properties')];
 expect($before === $after, 'Staff, role assignments, activity or property changed during the upgrade');
+
+$tables = array_column($db->all('SELECT TABLE_NAME FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE()'), 'TABLE_NAME');
+$listed = array_keys(json_decode(file_get_contents(__DIR__ . '/../database/runtime-grants.json'), true, 4, JSON_THROW_ON_ERROR));
+sort($tables);
+sort($listed);
+expect($tables === $listed, 'database/runtime-grants.json must list every table: ' . implode(', ', [...array_diff($tables, $listed), ...array_diff($listed, $tables)]));
 
 // Existing roles must end up exactly like the ones a fresh installation creates.
 $templates = (new ReflectionClassConstant(Platform::class, 'TEMPLATES'))->getValue() + ['Super Admin' => array_keys(Platform::permissions()), 'Night Porter' => ['workspace.view']];
