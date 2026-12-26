@@ -1,9 +1,56 @@
 <?php
 declare(strict_types=1);
 
+use Hms\Money;
 use Hms\Platform;
 
 function e($text): string { return htmlspecialchars((string)$text, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); }
+function icon(string $name): string
+{
+    static $icons = null;
+    $icons ??= require __DIR__ . '/icons.php';
+    return '<svg class="icon" viewBox="0 0 24 24" aria-hidden="true">' . ($icons[$name] ?? '') . '</svg>';
+}
+/** Amount without the currency code, for places where the code is already shown. */
+function amount(int $minor, string $currency): string { return substr(Money::format($minor, $currency), 4); }
+/** Optional guidance. Hidden when the person turns tips off, so never put essential instructions here. */
+function tip(string $text): void
+{
+    static $count = 0;
+    if (empty($GLOBALS['user']['help_enabled'])) { return; }
+    $id = 'tip-' . ++$count; ?>
+    <span class="tip"><button type="button" aria-label="Help" aria-describedby="<?= $id ?>"><?= icon('help') ?></button><span role="tooltip" id="<?= $id ?>"><?= e($text) ?></span></span>
+<?php }
+function badge(string $tone, string $text): string { return '<span class="badge ' . $tone . '">' . e($text) . '</span>'; }
+function hotelTime(string $utc, string $timezone, string $format = 'j M, H:i'): string
+{
+    return (new DateTimeImmutable($utc, new DateTimeZone('UTC')))->setTimezone(new DateTimeZone($timezone))->format($format);
+}
+/** Code 128 barcode as crisp vector bars. Accepts printable ASCII. */
+function barcode(string $text): string
+{
+    static $widths = '212222222122222221121223121322131222122213122312132212221213221312231212112232122132122231113222123122123221223211221132221231213212223112312131311222321122321221312212322112322211212123212321232121111323131123131321112313132113132311211313231113231311112133112331132131113123113321133121313121211331231131213113213311213131311123311321331121312113312311332111314111221411431111111224111422121124121421141122141221112214112412122114122411142112142211241211221114413111241112134111111242121142121241114212124112124211411212421112421211212141214121412121111143111341131141114113114311411113411311113141114131311141411131211412211214211232';
+    $codes = [104];
+    foreach (str_split($text) as $character) {
+        $codes[] = ord($character) - 32;
+    }
+    $sum = 104;
+    foreach (array_slice($codes, 1) as $place => $code) {
+        $sum += ($place + 1) * $code;
+    }
+    $codes[] = $sum % 103;
+    $x = 10;
+    $bars = '';
+    $pattern = implode('', array_map(static fn(int $code): string => substr($widths, $code * 6, 6), $codes)) . '2331112';
+    foreach (str_split($pattern) as $index => $width) {
+        if ($index % 2 === 0) {
+            $bars .= 'M' . $x . ' 0h' . $width . 'v40h-' . $width . 'z';
+        }
+        $x += (int)$width;
+    }
+    return '<svg class="barcode" viewBox="0 0 ' . ($x + 10) . ' 40" preserveAspectRatio="none" role="img" aria-label="' . e($text) . '"><path d="' . $bars . '"/></svg><p class="centre">' . e($text) . '</p>';
+}
+function newKey(): string { return bin2hex(random_bytes(16)); }
 function formToken(string $action): void { ?>
   <input type="hidden" name="csrf" value="<?= e($GLOBALS['csrf']) ?>">
   <input type="hidden" name="action" value="<?= e($action) ?>">
@@ -72,29 +119,49 @@ $branding = $property['name'] ?? 'Hotel Management';
   <title><?= e($title) ?> · Hotel Management</title>
   <link rel="stylesheet" href="./platform.css">
   <?php if (!empty($data['demo_profiles'])): ?><script src="./demo-login.js" defer></script><?php endif; ?>
+  <?php if ($errorMessage === '' && in_array($page, ['pos', 'receipt'], true)): ?><script src="./<?= $page ?>.js" defer></script><?php endif; ?>
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
-<header class="bar"><div class="wrap bar-inner">
-  <a class="brand" href="?"><span aria-hidden="true">H</span><?= e($branding) ?></a>
-  <?php if ($user && $property): ?>
-  <form method="post" action="?page=home"><?php formToken('logout'); ?><button class="quiet">Sign out</button></form>
+<?php
+$signedIn = $user && $property;
+$counter = $signedIn && in_array($page, ['pos', 'orders', 'order', 'receipt', 'till'], true);
+$may = static fn(string|array $permission): bool => $signedIn && Platform::allows($user, $permission, (int)$property['id']);
+?>
+<header class="bar<?= $counter ? ' till-bar' : '' ?>">
+  <a class="brand" href="?"><span class="mark"><?= icon('key') ?></span><span><b><?= e($branding) ?></b><?php if ($counter && $till): ?><small><?= e($till['outlet']) ?> till, open since <?= e(hotelTime($till['opened_at'], $property['timezone'], 'H:i')) ?></small><?php endif; ?></span></a>
+  <?php if ($counter): ?>
+  <nav aria-label="Till">
+    <?php foreach (['pos', 'orders', 'till'] as $key): if ($may($pages[$key][1])): ?>
+    <a href="?page=<?= e($key) ?>"<?= $page === $key || ($key === 'orders' && $page === 'order') || ($key === 'pos' && $page === 'receipt') ? ' aria-current="page"' : '' ?>><?= icon($pages[$key][2]) ?><?= e($pages[$key][0]) ?></a>
+    <?php endif; endforeach; ?>
+  </nav>
   <?php endif; ?>
-</div></header>
-<div class="wrap layout<?= !$user || !$property ? ' narrow' : '' ?>">
-  <?php if ($user && $property): ?>
+  <?php if ($signedIn): ?>
+  <div class="who">
+    <?php if (empty($user['demo_account'])): ?>
+    <form method="post"><?php formToken('toggle-help'); ?><button class="switch" role="switch" aria-checked="<?= $user['help_enabled'] ? 'true' : 'false' ?>"><i></i>Tips <?= $user['help_enabled'] ? 'on' : 'off' ?></button></form>
+    <?php endif; ?>
+    <span class="me"><b><?= e($user['name']) ?></b><small><?= e($user['role_name']) ?></small></span>
+    <form method="post" action="?page=home"><?php formToken('logout'); ?><button class="on-bar"><?= icon('logout') ?>Sign out</button></form>
+  </div>
+  <?php endif; ?>
+</header>
+<?php if ($counter && $errorMessage === ''): require __DIR__ . '/views/' . $page . '.php'; else: ?>
+<div class="wrap layout<?= !$signedIn || $counter ? ' narrow' : '' ?>">
+  <?php if ($signedIn && !$counter): ?>
   <nav aria-label="Workspace">
-    <?php foreach ($pages as $key => [$label, $permission]): ?>
-      <?php if (Platform::allows($user, $permission, (int)$property['id'])): ?>
-      <a href="?page=<?= e($key) ?>"<?= $page === $key ? ' aria-current="page"' : '' ?>><?= e($label) ?></a>
+    <?php foreach ($pages as $key => [$label, $permission, $symbol]): ?>
+      <?php if ($symbol !== '' && $may($permission)): ?>
+      <a href="?page=<?= e($key) ?>"<?= $page === $key ? ' aria-current="page"' : '' ?>><?= icon($symbol) ?><?= e($label) ?></a>
       <?php endif; ?>
     <?php endforeach; ?>
   </nav>
   <?php endif; ?>
   <main id="main" tabindex="-1">
-    <p class="eyebrow"><?= $page === 'setup' ? 'Installation' : 'Hotel management system' ?></p>
     <h1><?= e($title) ?></h1>
     <?php if ($errorMessage !== ''): ?><p class="notice error" role="alert"><?= e($errorMessage) ?></p><?php endif; ?>
+    <?php if ($errorMessage !== '' && $counter): ?><p><a class="button quiet" href="<?= in_array($page, ['order', 'receipt'], true) && !empty($data['id']) ? '?page=' . e($page) . '&amp;id=' . e($data['id']) : '?page=' . e($page) ?>"><?= icon('back') ?>Go back</a></p><?php else: ?>
     <?php if ($flash !== ''): ?><p class="notice" role="status"><?= e($flash) ?></p><?php endif; ?>
 
     <?php if ($page === 'setup'): ?>
@@ -127,6 +194,10 @@ $branding = $property['name'] ?? 'Hotel Management';
     <?php elseif ($page === 'home'): ?>
     <?php if (!empty($user['demo_account'])): ?><p class="notice">Demo account · Sample hotel data</p><?php endif; ?>
     <p>Welcome, <?= e($user['name']) ?>. You’re signed in as <strong><?= e($user['role_name']) ?></strong>.</p>
+    <?php $tiles = array_filter(['pos', 'orders', 'till', 'sales', 'stock', 'catalog', 'accounts'], static fn(string $key): bool => $may($pages[$key][1])); ?>
+    <?php if ($tiles): ?><div class="tiles"><?php foreach ($tiles as $key): ?><a href="?page=<?= e($key) ?>"><?= icon($pages[$key][2]) ?><?= e($pages[$key][0]) ?></a><?php endforeach; ?></div><?php endif; ?>
+    <?php if ($pos && $may('orders.create')): $today = $pos->today(); ?><p>Today you took <b><?= e($today['orders']) ?></b> <?= (int)$today['orders'] === 1 ? 'order' : 'orders' ?> worth <b><?= e(Money::format((int)$today['sales'], $property['currency'])) ?></b><?php if ($may('payments.collect')): ?> and received <b><?= e(Money::format((int)$today['taken'], $property['currency'])) ?></b><?php endif; ?>.</p><?php endif; ?>
+    <?php if ($pos && $may('orders.cancel.approve') && ($waiting = $pos->pendingCount())): ?><p class="notice wait"><?= icon('warning') ?><span><b><?= $waiting ?> <?= $waiting === 1 ? 'cancellation needs' : 'cancellations need' ?> a decision.</b> <a href="?page=orders&amp;show=cancel">Review now</a></span></p><?php endif; ?>
     <section class="card"><h2><?= e($property['name']) ?></h2>
       <dl><dt>Currency</dt><dd><?= e($property['currency']) ?></dd><dt>Timezone</dt><dd><?= e($property['timezone']) ?></dd></dl>
     </section>
@@ -168,18 +239,31 @@ $branding = $property['name'] ?? 'Hotel Management';
       <?php confirmPassword(); ?><button>Save demo mode</button>
     </form>
     <?php elseif ($page === 'roles'): ?>
-    <p>Custom roles can open the workspace. Select any additional property-level access. Account administration cannot be delegated in this release.</p>
-    <form method="post" class="card"><?php formToken('create-role'); ?>
-      <label>Role name<input name="role_name" maxlength="50" required></label>
-      <fieldset><legend>Additional access</legend>
-      <?php foreach (['property.manage', 'audit.view'] as $grant): ?>
-        <label class="check"><input type="checkbox" name="grants[]" value="<?= e($grant) ?>"> <?= e(Platform::permissions()[$grant]) ?></label>
+    <p>A role is a list of things a person may do. Staff see only the parts of the system their role allows. You can only give permissions you hold yourself.</p>
+    <?php $delegable = Platform::delegable($user); $grantBoxes = static function (array $held) use ($delegable): void { ?>
+      <fieldset><legend>This role can</legend>
+      <?php foreach ($delegable as $grant): ?>
+        <label class="check"><input type="checkbox" name="grants[]" value="<?= e($grant) ?>"<?= in_array($grant, $held, true) ? ' checked' : '' ?>> <?= e(Platform::permissions()[$grant]) ?></label>
       <?php endforeach; ?>
       </fieldset>
-      <?php confirmPassword(); ?><button>Create role</button>
-    </form>
-    <section class="card"><h2>Assignable roles</h2><ul class="badges">
-    <?php foreach ($data['roles'] as $role): ?><li><?= e($role['name']) ?></li><?php endforeach; ?></ul></section>
+    <?php }; ?>
+    <details class="card"><summary>Create a new role</summary>
+    <form method="post"><?php formToken('create-role'); ?>
+      <label>Role name<input name="role_name" maxlength="50" required></label>
+      <?php $grantBoxes([]); confirmPassword(); ?><button>Create role</button>
+    </form></details>
+    <h2>Roles</h2>
+    <?php foreach ($data['roles'] as $role): ?>
+    <details class="card"><summary><?= e($role['name']) ?></summary>
+      <?php if ((int)$role['id'] === (int)$user['role_id'] || array_diff($role['grants'], $user['grants'])): ?>
+      <p>You cannot change this role.</p>
+      <?php else: ?>
+      <form method="post"><?php formToken('update-role'); ?><input type="hidden" name="role_id" value="<?= e($role['id']) ?>">
+        <?php $grantBoxes($role['grants']); confirmPassword(); ?><button>Save role</button>
+      </form>
+      <?php endif; ?>
+    </details>
+    <?php endforeach; ?>
     <?php elseif ($page === 'accounts'): ?>
     <p>Assign both a role and a work scope. Only staff with property-wide access and the corresponding permissions can manage the property. Share initial passwords privately.</p>
     <form method="post" class="card"><?php formToken('create-account'); ?><h2>New staff account</h2>
@@ -219,7 +303,10 @@ $branding = $property['name'] ?? 'Hotel Management';
     <thead><tr><th>Time (UTC)</th><th>Actor</th><th>Action</th><th>Record ID</th></tr></thead><tbody>
     <?php foreach ($data['events'] as $event): ?><tr><td><?= e($event['occurred_at']) ?></td><td><?= e($event['username']) ?></td><td><?= e($event['action']) ?></td><td><?= e($event['subject_id']) ?></td></tr><?php endforeach; ?>
     </tbody></table></section>
+    <?php elseif (in_array($page, ['catalog', 'stock', 'sales'], true)): require __DIR__ . '/views/' . $page . '.php'; ?>
     <?php else: ?><a href="?">Return to start</a><?php endif; ?>
+    <?php endif; ?>
   </main>
 </div>
+<?php endif; ?>
 </body></html>

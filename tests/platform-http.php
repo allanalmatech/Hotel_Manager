@@ -20,41 +20,7 @@ if (!$db->one('SELECT id FROM installation WHERE id = 1 AND installed_at IS NULL
     throw new RuntimeException('Expected a prepared database with no installed business.');
 }
 
-function browser(): CurlHandle
-{
-    $handle = curl_init();
-    curl_setopt_array($handle, [CURLOPT_COOKIEFILE => '', CURLOPT_RETURNTRANSFER => true,
-        CURLOPT_TIMEOUT => 10, CURLOPT_NOPROXY => '*']);
-    return $handle;
-}
-
-function request(CurlHandle $browser, string $path, ?array $fields, int $status): string
-{
-    curl_setopt($browser, CURLOPT_URL, $GLOBALS['base'] . $path);
-    if ($fields === null) {
-        curl_setopt($browser, CURLOPT_HTTPGET, true);
-    } else {
-        curl_setopt($browser, CURLOPT_POST, true);
-        curl_setopt($browser, CURLOPT_POSTFIELDS, http_build_query($fields));
-    }
-    $body = curl_exec($browser);
-    $code = curl_getinfo($browser, CURLINFO_RESPONSE_CODE);
-    check($code === $status && is_string($body), "$path expected HTTP $status; received $code");
-    return $body;
-}
-
-function check(bool $ok, string $message): void
-{
-    if (!$ok) {
-        throw new RuntimeException($message);
-    }
-}
-
-function csrf(string $html): string
-{
-    check(preg_match('/name="csrf" value="([a-f0-9]{64})"/', $html, $matches) === 1, 'Expected CSRF field');
-    return $matches[1];
-}
+require __DIR__ . '/http.php';
 
 $owner = browser();
 $staff = browser();
@@ -103,7 +69,7 @@ $rename = ['action' => 'rename-outlet', 'csrf' => $ownerCsrf, 'location_id' => $
 request($owner, $organization, $rename, 303);
 request($owner, $roles, ['action' => 'create-role', 'csrf' => $loginCsrf], 403);
 $custom = ['action' => 'create-role', 'csrf' => $ownerCsrf, 'role_name' => 'Profile Clerk', 'confirm_password' => $ownerPass];
-request($owner, $roles, $custom + ['grants' => ['accounts.manage']], 403);
+request($owner, $roles, $custom + ['grants' => ['unknown.permission']], 403);
 request($owner, $roles, $custom + ['grants' => ['property.manage']], 303);
 $customId = $db->one('SELECT id FROM roles WHERE name = ?', ['Profile Clerk'])['id'];
 $protectedId = $db->one('SELECT id FROM roles WHERE protected_role = 1')['id'];
@@ -139,6 +105,23 @@ $staffCsrf = csrf(request($staff, $login, null, 200));
 request($staff, $login, ['action' => 'login', 'csrf' => $staffCsrf, 'username' => 'clerk-test', 'password' => $staffPass], 303);
 $page = request($staff, $home, null, 200);
 check(str_contains($page, 'Terrace Bar') && str_contains($page, 'Food Service') && !str_contains($page, 'Breakfast Room') && !str_contains($page, 'Check-in Desk'), 'Outlet scope directory is incorrect');
+// A delegate with accounts.manage and roles.create can register staff, but never beyond their own permissions.
+request($owner, $roles, array_replace($custom, ['role_name' => 'Staff Registrar', 'grants' => ['accounts.manage', 'roles.create', 'orders.create']]), 303);
+$registrarRole = $db->one('SELECT id FROM roles WHERE name = ?', ['Staff Registrar'])['id'];
+$registrarPass = bin2hex(random_bytes(20));
+request($owner, $accounts, array_replace($create, ['username' => 'registrar-test', 'password' => $registrarPass, 'role_id' => $registrarRole]), 303);
+[$registrar, $registrarCsrf] = signIn('registrar-test', $registrarPass);
+$delegated = ['csrf' => $registrarCsrf, 'confirm_password' => $registrarPass];
+request($registrar, $roles, $delegated + ['action' => 'create-role', 'role_name' => 'Escalated', 'grants' => ['refunds.execute']], 403);
+request($registrar, $roles, $delegated + ['action' => 'create-role', 'role_name' => 'Order Taker', 'grants' => ['orders.create']], 303);
+$takerRole = $db->one('SELECT id FROM roles WHERE name = ?', ['Order Taker'])['id'];
+$managerRole = $db->one('SELECT id FROM roles WHERE name = ?', ['Manager'])['id'];
+request($registrar, $accounts, array_replace($create, $delegated, ['username' => 'taker-test', 'role_id' => $takerRole]), 303);
+request($registrar, $accounts, array_replace($create, $delegated, ['username' => 'boss-test', 'role_id' => $managerRole]), 403);
+request($registrar, $roles, $delegated + ['action' => 'update-role', 'role_id' => $managerRole, 'grants' => []], 403);
+request($registrar, $roles, $delegated + ['action' => 'update-role', 'role_id' => $registrarRole, 'grants' => ['orders.create']], 403);
+request($registrar, $roles, $delegated + ['action' => 'update-role', 'role_id' => $takerRole, 'grants' => []], 303);
+check(!$db->one("SELECT 1 AS n FROM role_permissions WHERE role_id = ? AND permission_code = 'orders.create'", [$takerRole]), 'Role edit did not remove the permission');
 $ownerId = $db->one('SELECT id FROM users WHERE username = ?', ['owner-test'])['id'];
 $disable = ['action' => 'disable-account', 'csrf' => $ownerCsrf, 'confirm_password' => $ownerPass];
 request($owner, $accounts, $disable + ['user_id' => $ownerId], 403);

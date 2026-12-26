@@ -7,18 +7,38 @@ final class Platform
 {
     private const PERMISSIONS = [
         'workspace.view' => 'Open the workspace',
-        'property.manage' => 'Edit business profile',
+        'orders.create' => 'Take orders',
+        'payments.collect' => 'Take payments and print receipts',
+        'orders.cancel.request' => 'Ask for an order to be cancelled',
+        'orders.cancel.approve' => 'Approve or reject cancellations',
+        'refunds.execute' => 'Pay out refunds',
+        'tills.review' => 'Review all till shifts',
+        'reports.view' => 'See sales totals and profit',
+        'stock.request' => 'Ask for stock to be added',
+        'stock.adjust' => 'Receive and count stock, and approve stock requests',
+        'catalog.propose' => 'Suggest new products for approval',
+        'catalog.manage' => 'Manage products, services and prices',
+        'property.manage' => 'Edit business profile, departments and outlets',
         'accounts.manage' => 'Create, disable and reset staff accounts',
-        'roles.create' => 'Create custom roles',
+        'roles.create' => 'Create and edit custom roles',
         'audit.view' => 'Review activity log',
     ];
+    /** Permissions that still work for staff limited to a department or outlet. Records are filtered to that scope. */
+    private const SCOPED = ['workspace.view', 'orders.create', 'payments.collect', 'orders.cancel.request', 'orders.cancel.approve',
+        'refunds.execute', 'tills.review', 'reports.view', 'stock.request', 'stock.adjust', 'catalog.propose'];
     private const TEMPLATES = [
-        'Admin' => ['workspace.view', 'property.manage', 'audit.view'],
-        'Manager' => ['workspace.view'], 'Supervisor' => ['workspace.view'],
-        'Receptionist' => ['workspace.view'], 'Cashier' => ['workspace.view'],
-        'Waiter' => ['workspace.view'], 'General Staff' => ['workspace.view'],
-        'Finance' => ['workspace.view'], 'Housekeeping' => ['workspace.view'],
-        'HR' => ['workspace.view'], 'Storekeeper' => ['workspace.view'],
+        'Admin' => ['workspace.view', 'property.manage', 'audit.view', 'catalog.manage', 'stock.adjust', 'orders.create',
+            'orders.cancel.request', 'orders.cancel.approve', 'tills.review', 'reports.view'],
+        'Manager' => ['workspace.view', 'reports.view', 'catalog.propose', 'stock.adjust', 'orders.create', 'payments.collect', 'orders.cancel.request',
+            'orders.cancel.approve', 'refunds.execute', 'tills.review'],
+        'Supervisor' => ['workspace.view', 'orders.create', 'orders.cancel.request', 'catalog.propose', 'stock.request'],
+        'Receptionist' => ['workspace.view', 'orders.create', 'payments.collect', 'orders.cancel.request', 'catalog.propose', 'stock.request'],
+        'Cashier' => ['workspace.view', 'orders.create', 'payments.collect', 'orders.cancel.request', 'catalog.propose', 'stock.request'],
+        'Waiter' => ['workspace.view', 'orders.create', 'orders.cancel.request'],
+        'General Staff' => ['workspace.view'],
+        'Finance' => ['workspace.view', 'reports.view', 'refunds.execute', 'tills.review'],
+        'Housekeeping' => ['workspace.view'], 'HR' => ['workspace.view'],
+        'Storekeeper' => ['workspace.view', 'stock.adjust', 'catalog.propose'],
     ];
     private Db $db;
     private Organization $organization;
@@ -192,11 +212,42 @@ final class Platform
         return array_column($this->db->all('SELECT permission_code FROM role_permissions WHERE role_id = ?', [$role]), 'permission_code');
     }
 
-    public static function allows(?array $user, string $permission, int $property): bool
+    /** @param string|string[] $permission any one of several permissions is enough */
+    public static function allows(?array $user, string|array $permission, int $property): bool
     {
+        if (is_array($permission)) {
+            foreach ($permission as $one) {
+                if (self::allows($user, $one, $property)) {
+                    return true;
+                }
+            }
+            return false;
+        }
         return $user && (int)$user['property_id'] === $property && isset(self::PERMISSIONS[$permission])
-            && ($permission === 'workspace.view' || ($user['department_id'] === null && $user['outlet_id'] === null))
+            && ($permission === 'workspace.view' || empty($user['demo_account']))
+            && (in_array($permission, self::SCOPED, true) || ($user['department_id'] === null && $user['outlet_id'] === null))
             && in_array($permission, $user['grants'], true);
+    }
+
+    /** Permissions this user may hand to a role: never more than their own. */
+    public static function delegable(array $user): array
+    {
+        return array_values(array_diff(array_intersect(array_keys(self::PERMISSIONS), $user['grants']), ['workspace.view']));
+    }
+
+    private static function requestedGrants(array $user): array
+    {
+        $requested = $_POST['grants'] ?? [];
+        $delegable = self::delegable($user);
+        if (!is_array($requested) || count($requested) > count(self::PERMISSIONS)) {
+            throw new Rejected('Invalid permission selection.');
+        }
+        foreach ($requested as $grant) {
+            if (!is_string($grant) || !in_array($grant, $delegable, true)) {
+                throw new Rejected('That permission cannot be delegated.', 403);
+            }
+        }
+        return array_values(array_unique(['workspace.view', ...array_values($requested)]));
     }
 
     public function organization(array $user): array
@@ -223,18 +274,22 @@ final class Platform
         $actor = (int)$user['id'];
         $needed = match ($action) {
             'save-business', 'create-department', 'create-outlet', 'rename-department', 'rename-outlet' => 'property.manage',
-            'create-role' => 'roles.create',
+            'create-role', 'update-role' => 'roles.create',
             'create-account', 'disable-account', 'reset-account', 'rescope-account', 'set-demo' => 'accounts.manage',
-            'change-password', 'logout' => 'workspace.view',
+            'add-starter-categories', 'save-category', 'decide-items' => 'catalog.manage',
+            'save-item', 'withdraw-item' => ['catalog.manage', 'catalog.propose'],
+            'adjust-stock', 'decide-stock' => 'stock.adjust',
+            'request-stock' => 'stock.request',
+            'change-password', 'logout', 'toggle-help' => 'workspace.view',
             default => throw new Rejected('Unknown action.', 404),
         };
         if (!self::allows($user, $needed, $property)) {
             throw new Rejected('You do not have permission for this action.', 403);
         }
-        if (($action === 'change-password' && $user['demo_account']) || ($action === 'set-demo' && !self::canManageDemo($user))) {
+        if ((in_array($action, ['change-password', 'toggle-help'], true) && $user['demo_account']) || ($action === 'set-demo' && !self::canManageDemo($user))) {
             throw new Rejected('This action is not available to this account.', 403);
         }
-        if (in_array($action, ['change-password', 'create-role', 'create-account', 'disable-account', 'reset-account', 'rescope-account', 'set-demo'], true)) {
+        if (in_array($action, ['change-password', 'create-role', 'update-role', 'create-account', 'disable-account', 'reset-account', 'rescope-account', 'set-demo'], true)) {
             $this->loginQuota('step-up:' . $actor, 'step-up:' . ($_SERVER['REMOTE_ADDR'] ?? 'unknown'), 16);
         }
         try {
@@ -248,6 +303,20 @@ final class Platform
                 $subject = $actor;
                 switch ($action) {
                     case 'logout':
+                        break;
+                    case 'toggle-help':
+                        $this->db->run('UPDATE users SET help_enabled = 1 - help_enabled WHERE id = ?', [$actor]);
+                        break;
+                    case 'add-starter-categories':
+                    case 'save-category':
+                    case 'save-item':
+                    case 'withdraw-item':
+                    case 'decide-items':
+                    case 'adjust-stock':
+                    case 'request-stock':
+                    case 'decide-stock':
+                        $subject = (new Catalog($this->db))->write($action, $user, $this->business($user)['currency'],
+                            array_map('intval', array_column($this->organization($user)['outlets'], 'id')));
                         break;
                     case 'set-demo':
                         $this->stepUp($user);
@@ -275,8 +344,11 @@ final class Platform
                             [password_hash(password('password', true), PASSWORD_DEFAULT), $actor]);
                         break;
                     case 'save-business':
-                        $this->db->run('UPDATE properties SET name = ?, contact = ?, currency = ?, timezone = ? WHERE id = ?',
-                            [...self::propertyInput(), $property]);
+                        $fields = self::propertyInput();
+                        if ($fields[2] !== $this->business($user)['currency'] && $this->db->one('SELECT id FROM catalog_items WHERE property_id = ? LIMIT 1', [$property])) {
+                            throw new Rejected('The currency cannot change once items have prices.', 409);
+                        }
+                        $this->db->run('UPDATE properties SET name = ?, contact = ?, currency = ?, timezone = ? WHERE id = ?', [...$fields, $property]);
                         $subject = $property;
                         break;
                     case 'create-department':
@@ -287,17 +359,20 @@ final class Platform
                         break;
                     case 'create-role':
                         $this->stepUp($user);
-                        $requested = $_POST['grants'] ?? [];
-                        $delegable = array_intersect(['property.manage', 'audit.view'], $user['grants']);
-                        if (!is_array($requested) || count($requested) > count($delegable)) {
-                            throw new Rejected('Invalid permission selection.');
+                        $subject = $this->addRole($property, input('role_name', 50), self::requestedGrants($user));
+                        break;
+                    case 'update-role':
+                        $this->stepUp($user);
+                        $subject = positiveId('role_id');
+                        $role = $this->db->one('SELECT id FROM roles WHERE id = ? AND property_id = ? AND protected_role = 0', [$subject, $property]);
+                        if (!$role || $subject === (int)$user['role_id'] || array_diff($this->grants($subject), $user['grants'])) {
+                            throw new Rejected('That role cannot be changed.', 403);
                         }
-                        foreach ($requested as $grant) {
-                            if (!is_string($grant) || !in_array($grant, $delegable, true)) {
-                                throw new Rejected('That permission cannot be delegated.', 403);
-                            }
+                        $grants = self::requestedGrants($user);
+                        $this->db->run('DELETE FROM role_permissions WHERE role_id = ?', [$subject]);
+                        foreach ($grants as $grant) {
+                            $this->db->run('INSERT INTO role_permissions (role_id, permission_code) VALUES (?, ?)', [$subject, $grant]);
                         }
-                        $subject = $this->addRole($property, input('role_name', 50), array_unique(['workspace.view', ...array_values($requested)]));
                         break;
                     case 'create-account':
                         $this->stepUp($user);
@@ -336,7 +411,7 @@ final class Platform
             });
         } catch (\mysqli_sql_exception $error) {
             if ($error->getCode() === 1062) {
-                throw new Rejected('That name is already in use.', 409);
+                throw new Rejected('That name or code is already in use.', 409);
             }
             throw $error;
         }
@@ -355,7 +430,11 @@ final class Platform
 
     public function roles(array $user): array
     {
-        return $this->db->all('SELECT id, name FROM roles WHERE property_id = ? AND protected_role = 0 ORDER BY name', [(int)$user['property_id']]);
+        $roles = $this->db->all('SELECT id, name FROM roles WHERE property_id = ? AND protected_role = 0 ORDER BY name', [(int)$user['property_id']]);
+        foreach ($roles as &$role) {
+            $role['grants'] = $this->grants((int)$role['id']);
+        }
+        return $roles;
     }
 
     public function events(array $user): array

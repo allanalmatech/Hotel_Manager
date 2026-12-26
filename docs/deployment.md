@@ -17,7 +17,7 @@ ssh -i "<path-to-your-key>" <ssh-user>@<server-ip>
 
 ## Provision the release environment
 
-1. Confirm the origin OS, Apache configuration, free disk space, and IP persistence. Use supported PHP 8.3+ with `mysqli`/mysqlnd, `mbstring`, sessions and OpenSSL; provision MySQL 8+ with InnoDB and utf8mb4. The first slice was tested locally with XAMPP PHP 8.0.30 and MariaDB 10.4.32; this does not verify the target environment.
+1. Confirm the origin OS, Apache configuration, free disk space, and IP persistence. Use supported PHP 8.3+ with `mysqli`/mysqlnd, `mbstring`, `gd`, sessions and OpenSSL; provision MySQL 8+ with InnoDB and utf8mb4. The first slice was tested locally with XAMPP PHP 8.0.30 and MariaDB 10.4.32; this does not verify the target environment.
 2. Install a reviewed release into a directory such as `/srv/hotel-manager`. Set the site's document root to `/srv/hotel-manager/public` and do not alias the checkout root into any other vhost. Configure Apache/PHP to serve `index.php` and static assets; disable directory listings and CGI for the application. Keep deploy credentials, PHP logs, DB backups and the TLS private key outside public directories. If GitHub is private, grant the host a dedicated read-only deploy credential, not a workstation SSH identity or personal write token.
 3. Create a dedicated empty database with `utf8mb4_unicode_ci`. Supply `HMS_DB_HOST`, `HMS_DB_PORT`, `HMS_DB_NAME`, `HMS_DB_USER`, `HMS_DB_PASSWORD` through the shell for CLI or a private server configuration for PHP. For local database access, prefer `127.0.0.1` and keep port 3306 off the public interface. Ensure runtime PHP really receives the environment values. Do not set `HMS_ALLOW_LOOPBACK_HTTP` on the origin.
 4. With migration credentials, run `php bin/hms.php prepare` in a private terminal. The CLI operates only on the named schema and refuses a non-empty database without the HMS migration registry. The setup token lasts 30 minutes and must be entered over HTTPS. It is stored as a hash and cleared after use. Do not copy it into support tickets, command arguments or logs.
@@ -27,17 +27,21 @@ ssh -i "<path-to-your-key>" <ssh-user>@<server-ip>
    | --- | --- |
    | `installation`, `permissions`, `schema_migrations` | `SELECT` (`schema_migrations` needed only for CLI health) |
    | `properties` | `SELECT`, `UPDATE` |
-   | `roles`, `role_permissions`, `audit_events` | `SELECT`, `INSERT` |
+   | `roles`, `audit_events` | `SELECT`, `INSERT` |
+   | `role_permissions` | `SELECT`, `INSERT`, `DELETE` |
    | `users` | `SELECT`, `INSERT`, `UPDATE` |
    | `login_limits` | `SELECT`, `INSERT`, `UPDATE`, `DELETE` |
-   | `departments`, `outlets` | `SELECT`, `INSERT`, `UPDATE` |
+   | `departments`, `outlets`, `document_sequences`, `catalog_categories`, `till_shifts`, `orders`, `order_lines`, `receipts`, `cancellation_requests`, `cancellation_lines` | `SELECT`, `INSERT`, `UPDATE` |
+   | `catalog_items`, `catalog_images`, `catalog_item_outlets`, `stock_balances`, `stock_requests` | `SELECT`, `INSERT`, `UPDATE`, `DELETE` |
+   | `catalog_prices`, `stock_movements` | `SELECT`, `INSERT`, `DELETE` (deleted only when a suggestion that was never approved is withdrawn) |
+   | `payments`, `refunds` | `SELECT`, `INSERT` |
 
    Normal requests do not alter the schema. The migration identity needs DDL and migration registry write access for the dedicated schema and should not be configured in PHP's runtime environment. If initial DDL fails partway through, inspect the errors and use a fresh dedicated schema for a first install. Do not drop the current schema or reuse a live legacy database as a recovery step.
 6. Run `php bin/hms.php health`. Verify HTTPS, owner sign-in, staff permission denial, and that `/?page=setup` returns 404 after setup. Requests for source paths (`/config/db.php`, `/sauna.sql`, `/.git/config`, `/bin/hms.php`) must not serve those files. Confirm setup-only DB grants have been revoked.
 
 ## Upgrade an installed HMS schema
 
-Take the HMS site offline and verify a restorable database backup before changing code or schema. With the new release and migration credentials, run `php bin/hms.php upgrade`, apply any added runtime grants, then run `php bin/hms.php health`. Verify sign-in and scoped access before reopening the site. Migration `002_organization.sql` leaves existing accounts property-scoped; review and explicitly narrow staff assignments as appropriate. `prepare` will not upgrade a live installation. If `upgrade` fails partway through, it records an interrupted migration and refuses to replay it. Restore the pre-upgrade backup and matching application code before retrying. This process applies only to HMS schemas; it does not import the Sauna Manager schema.
+Take the HMS site offline and verify a restorable database backup before changing code or schema. With the new release and migration credentials, run `php bin/hms.php upgrade`, apply any added runtime grants, then run `php bin/hms.php health`. Verify sign-in and scoped access before reopening the site. Migration `002_organization.sql` leaves existing accounts property-scoped; review and explicitly narrow staff assignments as appropriate. Migration `004_catalog_pos.sql` adds the selling tables and gives the new permissions to the matching starter roles; review those roles and add the runtime grants above. Product pictures need `file_uploads` on and `upload_max_filesize` of at least 5M. `prepare` will not upgrade a live installation. If `upgrade` fails partway through, it records an interrupted migration and refuses to replay it. Restore the pre-upgrade backup and matching application code before retrying. This process applies only to HMS schemas; it does not import the Sauna Manager schema.
 
 ## Cloudflare and Apache
 
