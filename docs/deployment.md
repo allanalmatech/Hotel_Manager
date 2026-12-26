@@ -34,7 +34,8 @@ ssh -i "<path-to-your-key>" <ssh-user>@<server-ip>
    | `departments`, `outlets`, `document_sequences`, `catalog_categories`, `till_shifts`, `orders`, `order_lines`, `receipts`, `cancellation_requests`, `cancellation_lines` | `SELECT`, `INSERT`, `UPDATE` |
    | `catalog_items`, `catalog_images`, `catalog_item_outlets`, `stock_balances`, `stock_requests` | `SELECT`, `INSERT`, `UPDATE`, `DELETE` |
    | `catalog_prices`, `stock_movements` | `SELECT`, `INSERT`, `DELETE` (deleted only when a suggestion that was never approved is withdrawn) |
-   | `payments`, `refunds` | `SELECT`, `INSERT` |
+   | `payments`, `refunds`, `journal_entries`, `journal_lines`, `expense_files` | `SELECT`, `INSERT` |
+   | `accounts`, `expenses`, `money_moves` | `SELECT`, `INSERT`, `UPDATE` |
 
    The same list is in `database/runtime-grants.json`. With migration credentials that hold the grant option, `HMS_RUNTIME_ACCOUNT=<web-db-user>@<host> php bin/hms.php grants` applies it. It never removes rights, so still revoke the setup-only ones.
 
@@ -45,7 +46,7 @@ ssh -i "<path-to-your-key>" <ssh-user>@<server-ip>
 
 Once [updates from Git](updates.md) are set up, the Super Admin can do this from the **Updates** page, including the backup and database rights. The steps below are the manual way.
 
-Take the HMS site offline and verify a restorable database backup before changing code or schema. With the new release and migration credentials, run `php bin/hms.php upgrade`, apply any added runtime grants, then run `php bin/hms.php health`. Verify sign-in and scoped access before reopening the site. Migration `002_organization.sql` leaves existing accounts property-scoped; review and explicitly narrow staff assignments as appropriate. Migration `004_catalog_pos.sql` adds the selling tables and gives the new permissions to the matching starter roles; review those roles and add the runtime grants above. Product pictures need `file_uploads` on and `upload_max_filesize` of at least 5M. `prepare` will not upgrade a live installation. If `upgrade` fails partway through, it records an interrupted migration and refuses to replay it. Restore the pre-upgrade backup and matching application code before retrying. This process applies only to HMS schemas; it does not import the Sauna Manager schema.
+Take the HMS site offline and verify a restorable database backup before changing code or schema. With the new release and migration credentials, run `php bin/hms.php upgrade`, apply any added runtime grants, then run `php bin/hms.php health`. Verify sign-in and scoped access before reopening the site. Migration `002_organization.sql` leaves existing accounts property-scoped; review and explicitly narrow staff assignments as appropriate. Migration `004_catalog_pos.sql` adds the selling tables and gives the new permissions to the matching starter roles; review those roles and add the runtime grants above. Migration `005_finance.sql` adds the books, posts one opening entry for sales made before the upgrade, and gives the finance permissions to the matching starter roles. Pictures and expense papers need `file_uploads` on, `upload_max_filesize` of at least 5M and `post_max_size` above it. `prepare` will not upgrade a live installation. If `upgrade` fails partway through, it records an interrupted migration and refuses to replay it. Restore the pre-upgrade backup and matching application code before retrying. This process applies only to HMS schemas; it does not import the Sauna Manager schema.
 
 ## Cloudflare and Apache
 

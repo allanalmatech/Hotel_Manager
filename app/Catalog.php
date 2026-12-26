@@ -14,10 +14,15 @@ final class Catalog
         'Transport' => 'car', 'Shop' => 'bag',
     ];
     private Db $db;
+    private Books $books;
+    /** What a stock change is worth goes to one of these accounts. */
+    private const COUNTERPART = ['opening' => Books::OWNER, 'received' => Books::STOCK_BOUGHT, 'sale' => Books::GOODS_SOLD, 'returned' => Books::GOODS_SOLD,
+        'damaged' => Books::STOCK_LOST, 'count' => Books::STOCK_LOST, 'cost' => Books::STOCK_LOST];
 
     public function __construct(Db $db)
     {
         $this->db = $db;
+        $this->books = new Books($db);
     }
 
     public function categories(int $property): array
@@ -200,7 +205,7 @@ final class Catalog
             }
         } else {
             $id = positiveId('item_id');
-            $previous = $this->db->one('SELECT price, approval, created_by FROM catalog_items WHERE id = ? AND property_id = ? FOR UPDATE', [$id, $property]);
+            $previous = $this->db->one('SELECT price, cost, approval, created_by FROM catalog_items WHERE id = ? AND property_id = ? FOR UPDATE', [$id, $property]);
             if (!$previous) {
                 throw new Rejected('Item not found.', 404);
             }
@@ -208,6 +213,7 @@ final class Catalog
                 throw new Rejected('Only a person who manages products can change an approved item.', 403);
             }
             $this->db->run('UPDATE catalog_items SET category_id = ?, kind = ?, name = ?, sku = ?, unit = ?, price = ?, cost = ?, track_stock = ?, favorite = ?, active = ?, approval = ?, decided_by = ? WHERE id = ?', [...$fields, $id]);
+            $this->revalue($property, $id, (int)$cost - (int)$previous['cost'], $actor);
         }
         if (!$previous || (int)$previous['price'] !== $price) {
             $this->db->run('INSERT INTO catalog_prices (item_id, price, actor_id) VALUES (?, ?, ?)', [$id, $price, $actor]);
@@ -225,9 +231,9 @@ final class Catalog
     }
 
     /** Re-encodes the upload, so only pixels are kept and nothing hidden in the file survives. */
-    private static function uploadedImage(): ?string
+    public static function uploadedImage(string $field = 'image', int $edge = 640): ?string
     {
-        $file = $_FILES['image'] ?? null;
+        $file = $_FILES[$field] ?? null;
         if (!is_array($file) || ($file['error'] ?? null) === UPLOAD_ERR_NO_FILE) {
             return null;
         }
@@ -249,7 +255,7 @@ final class Catalog
         if ($turn) {
             $source = imagerotate($source, $turn, 0);
         }
-        $scale = min(1, 640 / max(imagesx($source), imagesy($source)));
+        $scale = min(1, $edge / max(imagesx($source), imagesy($source)));
         $width = max(1, (int)round(imagesx($source) * $scale));
         $height = max(1, (int)round(imagesy($source) * $scale));
         $target = imagecreatetruecolor($width, $height);
@@ -268,6 +274,9 @@ final class Catalog
         if (!$item || $this->db->one('SELECT id FROM order_lines WHERE item_id = ? LIMIT 1', [$id])) {
             throw new Rejected('Only your own items that are not approved yet can be removed.', 403);
         }
+        // The books keep what was posted, so take the value of this stock out again before its records go.
+        $this->books->reverse($property, $actor, array_map('intval', array_column($this->db->all("SELECT e.id FROM journal_entries e JOIN stock_movements m ON m.id = e.source_id
+            WHERE e.property_id = ? AND e.source = 'stock' AND m.item_id = ?", [$property, $id]), 'id')), 'stock-undo', $id, 'Stock', 'Suggested item removed');
         foreach (['stock_requests', 'stock_movements', 'stock_balances', 'catalog_images', 'catalog_item_outlets', 'catalog_prices'] as $table) {
             $this->db->run("DELETE FROM $table WHERE item_id = ?", [$id]);
         }
@@ -365,9 +374,22 @@ final class Catalog
         return $item;
     }
 
-    /** The only writer of stock balances: every change leaves a movement. */
-    public function move(int $property, int $outlet, int $item, int $delta, string $reason, int $actor, ?int $order = null, string $note = ''): void
+    /** A new cost price changes what the stock on the shelf is worth. */
+    private function revalue(int $property, int $item, int $change, int $actor): void
     {
+        if ($change === 0) {
+            return;
+        }
+        foreach ($this->db->all('SELECT outlet_id, quantity FROM stock_balances WHERE item_id = ? AND quantity > 0 ORDER BY outlet_id FOR SHARE', [$item]) as $row) {
+            $this->record($property, (int)$row['outlet_id'], $item, 0, (int)$row['quantity'], 'cost', $actor, null, 'Cost price changed', (int)$row['quantity'] * $change);
+        }
+    }
+
+    /** The only writer of stock balances: every change leaves a movement and a book entry. Returns the value moved. */
+    public function move(int $property, int $outlet, int $item, int $delta, string $reason, int $actor, ?int $order = null, string $note = ''): int
+    {
+        // Items are locked before stock, the same order as a sale.
+        $cost = (int)$this->db->one('SELECT cost FROM catalog_items WHERE id = ? FOR SHARE', [$item])['cost'];
         if ($delta > 0) {
             $this->db->run('INSERT INTO stock_balances (property_id, outlet_id, item_id, quantity) VALUES (?, ?, ?, ?) ON DUPLICATE KEY UPDATE quantity = quantity + VALUES(quantity)',
                 [$property, $outlet, $item, $delta]);
@@ -377,7 +399,19 @@ final class Catalog
             throw new Rejected('Only ' . $row['quantity'] . ' left of ' . $row['name'] . '.', 409);
         }
         $balance = $this->db->one('SELECT quantity FROM stock_balances WHERE outlet_id = ? AND item_id = ? FOR UPDATE', [$outlet, $item]);
+        $this->record($property, $outlet, $item, $delta, (int)($balance['quantity'] ?? 0), $reason, $actor, $order, $note, $delta * $cost);
+        return $delta * $cost;
+    }
+
+    private function record(int $property, int $outlet, int $item, int $delta, int $balance, string $reason, int $actor, ?int $order, string $note, int $value): void
+    {
         $this->db->run('INSERT INTO stock_movements (property_id, outlet_id, item_id, reason, delta, balance_after, order_id, note, actor_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
-            [$property, $outlet, $item, $reason, $delta, (int)($balance['quantity'] ?? 0), $order, $note, $actor]);
+            [$property, $outlet, $item, $reason, $delta, $balance, $order, $note, $actor]);
+        $movement = $this->db->id();
+        if ($value !== 0) {
+            $department = $this->books->department($outlet);
+            $this->books->post($property, $actor, null, 'stock', $movement, 'Stock', $this->db->one('SELECT name FROM catalog_items WHERE id = ?', [$item])['name'] . ': ' . ($note === '' ? $reason : $note),
+                [[Books::STOCK, $value, $department], [self::COUNTERPART[$reason], -$value, $department]]);
+        }
     }
 }

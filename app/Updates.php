@@ -40,7 +40,14 @@ final class Updates
         $waiting = $configured && file_exists($this->folder . '/requests/request.json');
         return ['configured' => $configured, 'running' => $running, 'status' => $status,
             'busy' => $running && ($waiting || !empty($status['working'])),
+            'stale' => self::keepsOldCode(),
             'exposed' => is_writable(__DIR__) || is_writable(__FILE__)];
+    }
+
+    /** The helper reopens the site three seconds after replacing files, so PHP must notice new files faster than that. */
+    private static function keepsOldCode(): bool
+    {
+        return (bool)ini_get('opcache.enable') && (!ini_get('opcache.validate_timestamps') || (int)ini_get('opcache.revalidate_freq') > 2);
     }
 
     /** Refuses anything other than the exact version the Super Admin was shown. */
@@ -55,6 +62,9 @@ final class Updates
         }
         if ($action === 'check-updates') {
             return ['action' => 'check'];
+        }
+        if ($view['stale']) {
+            throw new Rejected('PHP on this server would keep running the old version for a while after an update. Whoever looks after the server has to correct its cache setting first.', 409);
         }
         $commit = input('commit', 40);
         $available = $view['status']['available'] ?? null;

@@ -1,6 +1,6 @@
 # Hotel Management System
 
-Core PHP and MySQLi expansion of Sauna Manager. Working today: installation, staff and roles, departments and outlets, products and services, stock per outlet, the point of sale, receipts, tills, cancellation approval, refunds and a sales report. Bookings, expenses, ledgers, emailed reports and HR are still to come, so it is not yet a full hotel release.
+Core PHP and MySQLi expansion of Sauna Manager. Working today: installation, staff and roles, departments and outlets, products and services, stock per outlet, the point of sale, receipts, tills, cancellation approval, refunds, expenses, banking, budgets, and reports and ledgers with PDF, print and spreadsheet output. Bookings, emailed reports and HR are still to come, so it is not yet a full hotel release.
 
 - [Setup and deployment](docs/deployment.md), including XAMPP and the planned Cloudflare host
 - [Updates from Git](docs/updates.md), installed by the Super Admin from the **Updates** page
@@ -27,7 +27,7 @@ Open `http://127.0.0.1:8187/`, use the short-lived setup token displayed by `pre
 
 PHP needs `mysqli`, `mbstring` and `gd` (for product pictures).
 
-To run the tests, give a local MySQL account rights on schemas called `hms_%`, set `HMS_DB_USER` and `HMS_DB_PASSWORD`, then run `tests/run.sh` from Bash. It drops and creates `hms_platform_test`, `hms_pos_test`, `hms_upgrade_test` and `hms_updates_test`. The `updates` test also creates and drops the database account `hms_updates_web`, so it needs `CREATE USER` and the grant option. Name one to run it alone, for example `tests/run.sh pos`. Never point it at a server that holds real data.
+To run the tests, give a local MySQL account rights on schemas called `hms_%`, set `HMS_DB_USER` and `HMS_DB_PASSWORD`, then run `tests/run.sh` from Bash. It drops and creates `hms_platform_test`, `hms_pos_test`, `hms_finance_test`, `hms_upgrade_test` and `hms_updates_test`. The `updates` test also creates and drops the database account `hms_updates_web`, so it needs `CREATE USER` and the grant option. Name one to run it alone, for example `tests/run.sh pos`. Never point it at a server that holds real data.
 
 ## Access in this milestone
 
@@ -55,9 +55,27 @@ Giving someone `accounts.manage` or `roles.create` lets them register staff and 
 | `stock.request` / `stock.adjust` | Ask for stock / receive, count and approve it | Supervisor, Receptionist, Cashier / Admin, Manager, Storekeeper |
 | `catalog.propose` / `catalog.manage` | Suggest a product / approve, price and edit products | Manager, Supervisor, Receptionist, Cashier, Storekeeper / Admin |
 
+| Finance permission | What it allows |
+| --- | --- |
+| `expenses.record` | Record spending and add its receipt |
+| `expenses.approve` | Agree to, refuse or correct spending and money moves |
+| `money.move` | Record banking and moves between cash, mobile money and the bank |
+| `ledgers.view` | Cash book, ledgers, profit and loss, balance sheet, trial balance |
+| `books.close` | Close the books up to a date, set budgets, expense kinds and the spending limit |
+
+Default holders are listed in `Platform::TEMPLATES`.
+
 ## How selling works
 
 1. Tap items, **Take payment**, **Confirm**. The receipt prints. Staff without a till use **Send order** instead.
 2. Orders are never deleted. Staff choose **Ask to cancel**; the order, payment and stock stay as they are until someone with permission decides. Nobody decides their own request, except the protected Super Admin, who may be the only reviewer. That is logged as `cancel.approved.own`.
 3. Refunds are separate records. Closing a till hides the expected cash until the count is entered, and a difference needs a note.
 4. The system records mobile money, card and bank payments. It does not collect or verify them.
+
+## How the books work
+
+1. Every order, payment, refund, stock change, till difference, expense and money move posts a balanced entry in the same database transaction as the event itself. Nobody types into the ledger, and nothing in it is edited or deleted. A correction is a second entry.
+2. Sales count on the day of the order. Expenses count on their own date once agreed, even if paid later.
+3. Spending is recorded, agreed, then paid. Nobody agrees to their own request except the protected Super Admin, and that is logged. Spending within the limit under **Budgets & closing** skips approval; the limit starts at zero.
+4. Stock bought for selling is not a cost until it is sold. Stock is valued at the item's current cost price. A service's cost price shows in **Services and items** but is not posted to the ledger.
+5. Closing the books blocks entries dated on or before the chosen day.

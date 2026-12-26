@@ -26,5 +26,11 @@
     "catalog_prices": ["SELECT", "INSERT", "DELETE"],
     "stock_movements": ["SELECT", "INSERT", "DELETE"],
     "payments": ["SELECT", "INSERT"],
-    "refunds": ["SELECT", "INSERT"]
+    "refunds": ["SELECT", "INSERT"],
+    "journal_entries": ["SELECT", "INSERT"],
+    "journal_lines": ["SELECT", "INSERT"],
+    "expense_files": ["SELECT", "INSERT"],
+    "accounts": ["SELECT", "INSERT", "UPDATE"],
+    "expenses": ["SELECT", "INSERT", "UPDATE"],
+    "money_moves": ["SELECT", "INSERT", "UPDATE"]
 }

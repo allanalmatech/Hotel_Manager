@@ -18,6 +18,11 @@ final class Platform
         'stock.adjust' => 'Receive and count stock, and approve stock requests',
         'catalog.propose' => 'Suggest new products for approval',
         'catalog.manage' => 'Manage products, services and prices',
+        'expenses.record' => 'Record expenses and ask for approval',
+        'expenses.approve' => 'Approve expenses and money moves',
+        'money.move' => 'Record banking and other money moves',
+        'ledgers.view' => 'See ledgers, profit and balance reports',
+        'books.close' => 'Set budgets and spending limits, and close the books',
         'property.manage' => 'Edit business profile, departments and outlets',
         'accounts.manage' => 'Create, disable and reset staff accounts',
         'roles.create' => 'Create and edit custom roles',
@@ -25,20 +30,20 @@ final class Platform
     ];
     /** Permissions that still work for staff limited to a department or outlet. Records are filtered to that scope. */
     private const SCOPED = ['workspace.view', 'orders.create', 'payments.collect', 'orders.cancel.request', 'orders.cancel.approve',
-        'refunds.execute', 'tills.review', 'reports.view', 'stock.request', 'stock.adjust', 'catalog.propose'];
+        'refunds.execute', 'tills.review', 'reports.view', 'stock.request', 'stock.adjust', 'catalog.propose', 'expenses.record', 'expenses.approve', 'money.move'];
     private const TEMPLATES = [
         'Admin' => ['workspace.view', 'property.manage', 'audit.view', 'catalog.manage', 'stock.adjust', 'orders.create',
-            'orders.cancel.request', 'orders.cancel.approve', 'tills.review', 'reports.view'],
+            'orders.cancel.request', 'orders.cancel.approve', 'tills.review', 'reports.view', 'expenses.record', 'expenses.approve', 'ledgers.view'],
         'Manager' => ['workspace.view', 'reports.view', 'catalog.propose', 'stock.adjust', 'orders.create', 'payments.collect', 'orders.cancel.request',
-            'orders.cancel.approve', 'refunds.execute', 'tills.review'],
-        'Supervisor' => ['workspace.view', 'orders.create', 'orders.cancel.request', 'catalog.propose', 'stock.request'],
-        'Receptionist' => ['workspace.view', 'orders.create', 'payments.collect', 'orders.cancel.request', 'catalog.propose', 'stock.request'],
-        'Cashier' => ['workspace.view', 'orders.create', 'payments.collect', 'orders.cancel.request', 'catalog.propose', 'stock.request'],
+            'orders.cancel.approve', 'refunds.execute', 'tills.review', 'expenses.record', 'expenses.approve'],
+        'Supervisor' => ['workspace.view', 'orders.create', 'orders.cancel.request', 'catalog.propose', 'stock.request', 'expenses.record'],
+        'Receptionist' => ['workspace.view', 'orders.create', 'payments.collect', 'orders.cancel.request', 'catalog.propose', 'stock.request', 'expenses.record', 'money.move'],
+        'Cashier' => ['workspace.view', 'orders.create', 'payments.collect', 'orders.cancel.request', 'catalog.propose', 'stock.request', 'expenses.record'],
         'Waiter' => ['workspace.view', 'orders.create', 'orders.cancel.request'],
         'General Staff' => ['workspace.view'],
-        'Finance' => ['workspace.view', 'reports.view', 'refunds.execute', 'tills.review'],
+        'Finance' => ['workspace.view', 'reports.view', 'refunds.execute', 'tills.review', 'expenses.record', 'expenses.approve', 'money.move', 'ledgers.view', 'books.close'],
         'Housekeeping' => ['workspace.view'], 'HR' => ['workspace.view'],
-        'Storekeeper' => ['workspace.view', 'stock.adjust', 'catalog.propose'],
+        'Storekeeper' => ['workspace.view', 'stock.adjust', 'catalog.propose', 'expenses.record'],
     ];
     private Db $db;
     private Organization $organization;
@@ -77,6 +82,7 @@ final class Platform
                 throw new Rejected('Setup token is invalid or expired. Run the preparation command to request a new one.', 403);
             }
             $this->db->run('INSERT INTO properties (id, name, contact, currency, timezone) VALUES (1, ?, ?, ?, ?)', self::propertyInput());
+            (new Books($this->db))->seed(1);
             foreach (array_keys(self::PERMISSIONS) as $code) {
                 $this->db->run('INSERT INTO permissions (code) VALUES (?)', [$code]);
             }
@@ -260,6 +266,13 @@ final class Platform
         return $this->db->one('SELECT * FROM properties WHERE id = ?', [(int)$user['property_id']]);
     }
 
+    /** Works before migration 006 too, because missing columns fall back to the built-in look. */
+    public function theme(?array $user): string
+    {
+        $property = $this->db->one('SELECT * FROM properties WHERE id = ?', [(int)($user['property_id'] ?? 1)]);
+        return Themes::pick($user['theme'] ?? null, $property['theme'] ?? null);
+    }
+
     private function stepUp(array $user): void
     {
         $current = $this->db->one('SELECT password_hash FROM users WHERE id = ? AND active = 1', [(int)$user['id']]);
@@ -280,13 +293,14 @@ final class Platform
             'save-item', 'withdraw-item' => ['catalog.manage', 'catalog.propose'],
             'adjust-stock', 'decide-stock' => 'stock.adjust',
             'request-stock' => 'stock.request',
-            'change-password', 'logout', 'toggle-help' => 'workspace.view',
+            'set-business-theme' => 'property.manage',
+            'change-password', 'logout', 'toggle-help', 'set-theme' => 'workspace.view',
             default => throw new Rejected('Unknown action.', 404),
         };
         if (!self::allows($user, $needed, $property)) {
             throw new Rejected('You do not have permission for this action.', 403);
         }
-        if ((in_array($action, ['change-password', 'toggle-help'], true) && $user['demo_account']) || ($action === 'set-demo' && !self::canManageDemo($user))
+        if ((in_array($action, ['change-password', 'toggle-help', 'set-theme'], true) && $user['demo_account']) || ($action === 'set-demo' && !self::canManageDemo($user))
             || (in_array($action, ['check-updates', 'install-update'], true) && !Updates::allowed($user))) {
             throw new Rejected('This action is not available to this account.', 403);
         }
@@ -295,7 +309,7 @@ final class Platform
         }
         $updateRequest = null;
         try {
-            $this->db->transaction(function () use ($action, $user, $actor, $property, &$updateRequest): void {
+            $this->db->retry(function () use ($action, $user, $actor, $property, &$updateRequest): void {
                 // Serialize identity mutations and re-check the actor under the lock.
                 $this->db->one('SELECT id FROM properties WHERE id = ? FOR UPDATE', [$property]);
                 $live = $this->db->one('SELECT id FROM users WHERE id = ? AND active = 1 AND session_version = ?', [$actor, $_SESSION['version']]);
@@ -308,6 +322,13 @@ final class Platform
                         break;
                     case 'toggle-help':
                         $this->db->run('UPDATE users SET help_enabled = 1 - help_enabled WHERE id = ?', [$actor]);
+                        break;
+                    case 'set-theme':
+                        $this->db->run('UPDATE users SET theme = ? WHERE id = ?', [($_POST['theme'] ?? '') === 'business' ? null : Themes::submitted(), $actor]);
+                        break;
+                    case 'set-business-theme':
+                        $this->db->run('UPDATE properties SET theme = ? WHERE id = ?', [Themes::submitted(), $property]);
+                        $subject = $property;
                         break;
                     case 'add-starter-categories':
                     case 'save-category':

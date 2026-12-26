@@ -267,7 +267,7 @@ check(!$db->all('SELECT o.id FROM orders o WHERE o.total <> (SELECT SUM(unit_pri
     OR o.paid <> (SELECT COALESCE(SUM(amount), 0) FROM payments p WHERE p.order_id = o.id) OR o.refunded <> (SELECT COALESCE(SUM(amount), 0) FROM refunds f WHERE f.order_id = o.id)'), 'Order totals must match their records');
 
 // ---- Demo accounts stay read-only whatever their role holds
-foreach (['Organization', 'Demo', 'Money', 'Catalog', 'Pos', 'Platform'] as $file) {
+foreach (['Organization', 'Demo', 'Money', 'Books', 'Catalog', 'Pos', 'Platform'] as $file) {
     require __DIR__ . "/../app/$file.php";
 }
 $person = ['property_id' => 1, 'department_id' => null, 'outlet_id' => null, 'demo_account' => 0, 'grants' => array_keys(Hms\Platform::permissions())];
@@ -286,4 +286,5 @@ check(str_contains(request($cashier, '?page=pos', null, 200), 'role="tooltip"'),
 curl_setopt($waiter, CURLOPT_HTTPHEADER, ['Accept: application/json']);
 check(str_starts_with(json_decode(request($waiter, '?page=pos', $sell($waiterCsrf, [$sauna => 1], 30000), 200), true)['next'], '?page=order&id='), 'Expected the next address as JSON');
 check(str_contains(json_decode(request($waiter, '?page=pos', $sell($waiterCsrf, [$sauna => 1], 1), 409), true)['error'], 'price'), 'Expected the error as JSON');
+checkBooks($db);
 echo "POS HTTP integration passed: catalog, pictures, approvals, stock, sales, repeat requests, concurrency, payments, receipts, cancellations, refunds, till, history, report and tips.\n";

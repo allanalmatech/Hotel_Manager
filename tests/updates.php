@@ -113,7 +113,7 @@ try {
         $db->migrationStatement("GRANT $right TO '$account'@'127.0.0.1'");
     }
 
-    $port = getenv('HMS_TEST_PORT') ?: '8193';
+    $port = getenv('HMS_TEST_PORT') ?: '8195';
     $base = "http://127.0.0.1:$port/";
     $server = proc_open([PHP_BINARY, '-S', "127.0.0.1:$port", '-t', "$site/public"], [['file', '/dev/null', 'r'], ['file', "$work/server.log", 'w'], ['redirect', 1]], $pipes, $site,
         ['HMS_DB_USER' => $account, 'HMS_DB_PASSWORD' => $webPass, 'HMS_UPDATE_DIR' => $folder, 'PHP_CLI_SERVER_WORKERS' => '1'] + getenv());
@@ -154,6 +154,13 @@ try {
     check(str_contains(install($second), 'Installed</span>') && head() === $second && file_exists("$site/release-note.txt"), 'The second release should be installed');
     check((int)$db->one("SELECT COUNT(*) AS n FROM audit_events WHERE action = 'install-update'")['n'] === 1, 'The update must be in the activity log');
     check(!glob("$folder/private/backups/*"), 'No backup is needed without database changes');
+
+    // PHP settings that would run old code after an update.
+    if (extension_loaded('Zend OPcache')) {
+        $stale = static fn(string ...$settings): string => must([PHP_BINARY, ...$settings, '-r', 'require $argv[1]; echo json_encode((new Hms\\Updates())->view()["stale"]);', "$site/app/Updates.php"]);
+        check($stale('-d', 'opcache.revalidate_freq=60') === 'true' && $stale('-d', 'opcache.validate_timestamps=0') === 'true'
+            && $stale('-d', 'opcache.revalidate_freq=0') === 'false', 'A slow PHP cache must hold updates');
+    }
 
     // Forged requests from a compromised web server.
     $branch = publish('Unreviewed work', ['release-note.txt' => 'evil'], 'other');

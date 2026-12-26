@@ -113,13 +113,15 @@ $title = $pages[$page][0] ?? ['login' => 'Sign in', 'setup' => 'Set up your prop
 $branding = $property['name'] ?? 'Hotel Management';
 ?>
 <!doctype html>
-<html lang="en">
+<html lang="en" data-theme="<?= e($theme) ?>">
 <head>
   <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
   <title><?= e($title) ?> · Hotel Management</title>
   <link rel="stylesheet" href="./platform.css">
+  <link rel="stylesheet" href="./themes.css">
   <?php if ($page === 'updates' && !empty($data['busy'])): ?><meta http-equiv="refresh" content="5;url=?page=updates"><?php endif; ?>
   <?php if (!empty($data['demo_profiles'])): ?><script src="./demo-login.js" defer></script><?php endif; ?>
+  <?php if ($page === 'reports'): ?><script src="./print.js" defer></script><?php endif; ?>
   <?php if ($errorMessage === '' && in_array($page, ['pos', 'receipt'], true)): ?><script src="./<?= $page ?>.js" defer></script><?php endif; ?>
 </head>
 <body>
@@ -195,10 +197,11 @@ $may = static fn(string|array $permission): bool => $signedIn && Platform::allow
     <?php elseif ($page === 'home'): ?>
     <?php if (!empty($user['demo_account'])): ?><p class="notice">Demo account · Sample hotel data</p><?php endif; ?>
     <p>Welcome, <?= e($user['name']) ?>. You’re signed in as <strong><?= e($user['role_name']) ?></strong>.</p>
-    <?php $tiles = array_filter(['pos', 'orders', 'till', 'sales', 'stock', 'catalog', 'accounts'], static fn(string $key): bool => $may($pages[$key][1])); ?>
+    <?php $tiles = array_filter(['pos', 'orders', 'till', 'sales', 'reports', 'expenses', 'banking', 'stock', 'catalog', 'accounts'], static fn(string $key): bool => $may($pages[$key][1])); ?>
     <?php if ($tiles): ?><div class="tiles"><?php foreach ($tiles as $key): ?><a href="?page=<?= e($key) ?>"><?= icon($pages[$key][2]) ?><?= e($pages[$key][0]) ?></a><?php endforeach; ?></div><?php endif; ?>
     <?php if ($pos && $may('orders.create')): $today = $pos->today(); ?><p>Today you took <b><?= e($today['orders']) ?></b> <?= (int)$today['orders'] === 1 ? 'order' : 'orders' ?> worth <b><?= e(Money::format((int)$today['sales'], $property['currency'])) ?></b><?php if ($may('payments.collect')): ?> and received <b><?= e(Money::format((int)$today['taken'], $property['currency'])) ?></b><?php endif; ?>.</p><?php endif; ?>
     <?php if ($pos && $may('orders.cancel.approve') && ($waiting = $pos->pendingCount())): ?><p class="notice wait"><?= icon('warning') ?><span><b><?= $waiting ?> <?= $waiting === 1 ? 'cancellation needs' : 'cancellations need' ?> a decision.</b> <a href="?page=orders&amp;show=cancel">Review now</a></span></p><?php endif; ?>
+    <?php if ($finance && $may('expenses.approve') && ($waiting = $finance->waiting())): ?><p class="notice wait"><?= icon('warning') ?><span><b><?= $waiting ?> <?= $waiting === 1 ? 'expense or money move needs' : 'expenses or money moves need' ?> a decision.</b> <a href="?page=expenses&amp;status=asked">Expenses</a>, <a href="?page=banking">banking</a></span></p><?php endif; ?>
     <section class="card"><h2><?= e($property['name']) ?></h2>
       <dl><dt>Currency</dt><dd><?= e($property['currency']) ?></dd><dt>Timezone</dt><dd><?= e($property['timezone']) ?></dd></dl>
     </section>
@@ -304,7 +307,7 @@ $may = static fn(string|array $permission): bool => $signedIn && Platform::allow
     <thead><tr><th>Time (UTC)</th><th>Actor</th><th>Action</th><th>Record ID</th></tr></thead><tbody>
     <?php foreach ($data['events'] as $event): ?><tr><td><?= e($event['occurred_at']) ?></td><td><?= e($event['username']) ?></td><td><?= e($event['action']) ?></td><td><?= e($event['subject_id']) ?></td></tr><?php endforeach; ?>
     </tbody></table></section>
-    <?php elseif (in_array($page, ['catalog', 'stock', 'sales', 'updates'], true)): require __DIR__ . '/views/' . $page . '.php'; ?>
+    <?php elseif (in_array($page, ['catalog', 'stock', 'sales', 'reports', 'expenses', 'expense', 'banking', 'budgets', 'theme', 'updates'], true) && ($data || $page === 'theme')): require __DIR__ . '/views/' . $page . '.php'; ?>
     <?php else: ?><a href="?">Return to start</a><?php endif; ?>
     <?php endif; ?>
   </main>

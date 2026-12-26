@@ -6,9 +6,27 @@ Update this file in the same change as implementation work. Record what changed,
 
 - Added an **Updates** page for the Super Admin and `bin/update.php`, a helper that runs outside the web process. It follows one configured repository and branch, makes a database backup before migrations, gives the web account rights to new tables, and puts the previous version and data back if a step fails. See [`docs/updates.md`](docs/updates.md).
 - Added `hms.php grants` with `database/runtime-grants.json`, and `database/server-changes.json` for releases that need manual server work. No migration.
-- **Checks run** on PHP 8.3 and MySQL 8.0: all four `tests/run.sh` suites passed. The new `updates` suite installs from a throwaway repository, runs the site with the restricted runtime grants, and covers refusals, forged requests, a failed migration, an interrupted update and a failed rollback. Page checked in Chromium at 1280 and 390 pixels wide.
-- **Not checked:** the systemd units, the Nginx rule and the separate Linux accounts in `docs/updates.md`, MariaDB, and fetching over HTTPS from GitHub through the helper. The server has not been set up for this.
+- **Checks run** on PHP 8.3 and MySQL 8.0, together with finance and themes: all six `tests/run.sh` suites passed. The new `updates` suite installs from a throwaway repository, runs the site with the restricted runtime grants, and covers refusals, forged requests, a failed migration, an interrupted update and a failed rollback. Page checked in Chromium at 1280 and 390 pixels wide.
+- The systemd units pass `systemd-analyze verify` and the Nginx rule passes `nginx -t` in a standalone configuration, but neither is installed.
+- **Not checked:** the separate Linux accounts in `docs/updates.md`, MariaDB, and fetching over HTTPS from GitHub through the helper. The server has not been set up for this.
 - **Next:** follow `docs/updates.md` on the server, then try one small update from the page.
+
+## 2026-12-26 — Ten themes and frosted glass
+
+- Added ten themes (seven light, three dark) in `public/themes.css` and `app/Themes.php`, and a **Look and colours** page. Each person can pick their own; anyone with `property.manage` sets the business default, which the sign-in page also uses. Migration `006_themes.sql` stores both choices.
+- Large panels are frosted glass. Tiles and buttons are see-through without blur to keep slow tills quick. Browsers without support, and devices set to reduce transparency, get solid panels. Paper always uses the light colours.
+- `platform.css` now has `--solid`, `--on-brand` and `--on-accent`. Use tokens, not `#fff` or `#000`, in new styles, or the dark themes break.
+- **Checks run** on PHP 8.3 and MySQL 8.0: `tests/run.sh`, including the new `themes` check (4.5:1 text contrast in every theme on glass, solid panels and backdrop) and theme permissions in the platform test. Looked at the till in all ten themes and at payment, receipt, print, order and phone screens in Chromium.
+- **Not checked:** Safari, Firefox, a real low-powered till. The hosted demo is not updated by this change; it needs `php bin/hms.php upgrade`.
+
+## 2026-12-26 — Expenses, banking, books and reports
+
+- **Target:** the core of P3. Added `005_finance.sql`, `app/Books.php`, `app/Finance.php`, `app/Reports.php`, `app/Pdf.php` and their screens. Sales, stock, tills, expenses and banking now post balanced entries with the event that caused them.
+- Nine reports with date and department filters, each as PDF, print and spreadsheet: business, services, tills, cancellations, expenses, cash book and ledgers, profit and loss, balance sheet, trial balance.
+- **Checks run** on PHP 8.3 and MySQL 8.0: `tests/run.sh` (platform, POS, finance, upgrade) and PHP and JavaScript lint. Screens checked in Chromium at 1280×800, with expenses and the ledger also at 390×844. Four PDFs were rendered and read.
+- **Choices to confirm:** the spending limit starts at zero, stock bought for selling is a cost only when sold, service cost prices are not posted, and sales made before the upgrade become one opening entry. No accountant has reviewed the accounts or statements, so P3.01, P3.17 and G3 stay open.
+- **Not built yet:** emailed reports, supplier balances and aging, bank statement reconciliation, tax. Apache, restricted DB grants and backup/restore are still untested.
+- **Next:** emailed daily to annual reports, then rooms and bookings.
 
 ## 2026-12-26 — Catalog, stock and point of sale
 

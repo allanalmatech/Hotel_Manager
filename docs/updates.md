@@ -30,6 +30,8 @@ These steps are for Linux. Replace `<app-dir>`, `<php-group>` (the group PHP-FPM
    sudo install -d -o hms-deploy -g <php-group> -m 2770 /var/lib/hms-update/requests
    ```
 
+   From now on, run manual Git commands as that account, for example `sudo -u hms-deploy git -C <app-dir> status`. As any other user, Git stops with "dubious ownership".
+
 2. Create the migration database account. Its password must never be in PHP-FPM's settings.
 
    ```sql
@@ -37,7 +39,7 @@ These steps are for Linux. Replace `<app-dir>`, `<php-group>` (the group PHP-FPM
    GRANT ALL PRIVILEGES ON `<schema>`.* TO 'hms_migrate'@'localhost' WITH GRANT OPTION;
    ```
 
-3. Save the helper's settings as `/etc/hms-update.env`, owned by root with mode `600`. Use the host for `HMS_RUNTIME_ACCOUNT` that the web account was created with.
+3. Save the helper's settings as `/etc/hms-update.env`, owned by root with mode `600`. `HMS_RUNTIME_ACCOUNT` must match the web account exactly, including its host: `@localhost` and `@127.0.0.1` are different accounts. `SELECT user, host FROM mysql.user` lists them.
 
    ```ini
    HMS_DB_HOST=127.0.0.1
@@ -83,7 +85,15 @@ These steps are for Linux. Replace `<app-dir>`, `<php-group>` (the group PHP-FPM
 
    Then run `sudo systemctl daemon-reload && sudo systemctl enable --now hms-update.timer`.
 
-5. Give PHP-FPM the folder, and nothing else from the helper's settings: add `env[HMS_UPDATE_DIR] = /var/lib/hms-update` to its pool and reload it. If the pool sets `opcache.validate_timestamps=0`, remove that, or PHP keeps running the old version.
+5. Give PHP-FPM the folder, and nothing else from the helper's settings. Also make PHP notice replaced files at once. Add these lines to the hotel's own pool, which leaves other sites alone:
+
+   ```ini
+   env[HMS_UPDATE_DIR] = /var/lib/hms-update
+   php_admin_value[opcache.validate_timestamps] = 1
+   php_admin_value[opcache.revalidate_freq] = 0
+   ```
+
+   Reload PHP-FPM, or restart it if its service has no reload command. If PHP would keep old files for more than two seconds, the Updates page says so and refuses to install.
 
 6. Let the web server serve any static file in `public/` by type instead of by name. Otherwise a release that adds a script, font or theme installs correctly but its new files return 404. For Nginx, with `root <app-dir>/public;`:
 
@@ -93,7 +103,7 @@ These steps are for Linux. Replace `<app-dir>`, `<php-group>` (the group PHP-FPM
    }
    ```
 
-   Keep passing only `index.php` to PHP-FPM and returning 404 for everything else. Hidden files and other file types do not match this rule. Run `sudo nginx -t` before reloading. Apache already serves `public/` as a whole.
+   Keep passing only `index.php` to PHP-FPM and returning 404 for everything else. Hidden files, other file types and names with an extra dot, such as `chart.min.js`, do not match this rule, so name public files without extra dots. Run `sudo nginx -t` before reloading. Apache already serves `public/` as a whole.
 
 Open **Updates** as the Super Admin. Within a minute it shows the installed version, with no warning about the service or about writable program files. Then select **Check for updates**.
 
