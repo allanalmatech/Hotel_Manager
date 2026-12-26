@@ -7,6 +7,7 @@ use Hms\Pos;
 $currency = $data['currency'];
 $due = (int)$data['balance'];
 $pending = $data['pending'];
+$bill = $data['booking_id'] !== null;
 $open = $data['status'] === 'submitted' && !$pending;
 $when = static fn(string $utc): string => hotelTime($utc, $property['timezone']);
 $methods = static function (): void { ?>
@@ -16,7 +17,7 @@ $methods = static function (): void { ?>
 <main id="main" class="page" tabindex="-1">
   <a class="button quiet back" href="?page=orders"><?= icon('back') ?>All orders</a>
   <?php if ($flash !== ''): ?><p class="notice" role="status"><?= e($flash) ?></p><?php endif; ?>
-  <h1>Order <?= e($data['number']) ?> <?= $data['status'] === 'cancelled' ? badge('bad', 'Cancelled') : ($pending ? badge('wait', 'Cancel asked') : ($due < 0 ? badge('bad', 'Refund due') : ($due === 0 ? badge('good', 'Paid') : badge('wait', (int)$data['paid'] > 0 ? 'Part paid' : 'Not paid')))) ?></h1>
+  <h1>Order <?= e($data['number']) ?> <?= $data['status'] === 'cancelled' ? badge('bad', 'Cancelled') : ($pending ? badge('wait', 'Cancel asked') : ($bill ? badge('good', 'On the room bill') : ($due < 0 ? badge('bad', 'Refund due') : ($due === 0 ? badge('good', 'Paid') : badge('wait', (int)$data['paid'] > 0 ? 'Part paid' : 'Not paid'))))) ?></h1>
   <p><?= e($data['destination'] ?: 'Walk-in guest') ?>. Taken by <?= e($data['staff']) ?> at <?= e($data['outlet']) ?>, <?= e($when($data['created_at'])) ?>.</p>
   <div class="columns"><div>
     <section class="card"><h2>What was ordered</h2><table><tbody>
@@ -28,7 +29,7 @@ $methods = static function (): void { ?>
       <?php foreach ($data['payments'] as $payment): ?><tr><td><?= e(Pos::METHODS[$payment['method']]) ?><small><?= e($when($payment['created_at'])) ?>, <?= e($payment['staff']) ?><?= $payment['reference'] !== '' ? ', ref ' . e($payment['reference']) : '' ?></small>
         <?php if ($may('payments.collect')): ?><a href="?page=receipt&amp;id=<?= e($payment['receipt_id']) ?>">Receipt <?= e(sprintf('R%06d', $payment['receipt_number'])) ?></a><?php endif; ?></td><td class="number"><?= e(amount(-(int)$payment['amount'], $currency)) ?></td></tr><?php endforeach; ?>
       <?php foreach ($data['refunds'] as $refund): ?><tr><td>Refund, <?= e(strtolower(Pos::METHODS[$refund['method']])) ?><small><?= e($when($refund['created_at'])) ?>, <?= e($refund['staff']) ?><?= $refund['reference'] !== '' ? ', ref ' . e($refund['reference']) : '' ?></small></td><td class="number"><?= e(amount((int)$refund['amount'], $currency)) ?></td></tr><?php endforeach; ?>
-      <?php if ($due !== 0): ?><tr><td><b><?= $due > 0 ? 'Still to pay' : 'Refund due to the guest' ?></b></td><td class="number"><b><?= e(Money::format(abs($due), $currency)) ?></b></td></tr><?php endif; ?>
+      <?php if ($due !== 0 && !$bill): ?><tr><td><b><?= $due > 0 ? 'Still to pay' : 'Refund due to the guest' ?></b></td><td class="number"><b><?= e(Money::format(abs($due), $currency)) ?></b></td></tr><?php endif; ?>
     </tbody></table></section>
     <?php foreach ($data['requests'] as $request): if ($request['status'] === 'pending') { continue; } ?>
     <section class="card"><h2>Cancellation <?= $request['status'] === 'approved' ? badge('bad', 'Agreed') : badge('good', 'Order kept') ?></h2>
@@ -49,7 +50,8 @@ $methods = static function (): void { ?>
       <?php else: ?><ul><?php foreach ($pending['lines'] as $line): ?><li><?= e($line['quantity']) ?> <?= e($line['name']) ?></li><?php endforeach; ?></ul><p class="notice wait"><?= icon('clock') ?><span>Nothing is removed until a person who can approve cancellations agrees.</span></p><?php endif; ?>
     </section>
     <?php endif; ?>
-    <?php if ($open && $due > 0 && $may('payments.collect')): ?>
+    <?php if ($bill && $may($pages['stay'][1])): ?><p><a class="button quiet" href="?page=stay&amp;id=<?= e($data['booking_id']) ?>"><?= icon('bed') ?>Open the room bill</a></p><?php endif; ?>
+    <?php if (!$bill && $open && $due > 0 && $may('payments.collect')): ?>
     <section class="card"><h2>Take payment</h2>
       <?php if (!$data['shift']): ?><p><a class="button" href="?page=till">Open your till first</a></p><?php else: ?>
       <form method="post"><?php formToken('pay-order'); ?><input type="hidden" name="order_id" value="<?= e($data['id']) ?>"><input type="hidden" name="request_key" value="<?= newKey() ?>">
@@ -61,7 +63,8 @@ $methods = static function (): void { ?>
       </form><?php endif; ?>
     </section>
     <?php endif; ?>
-    <?php if (!$pending && $due < 0 && $may('refunds.execute')): ?>
+    <?php if ($bill): ?>
+    <?php elseif (!$pending && $due < 0 && $may('refunds.execute')): ?>
     <section class="card"><h2>Pay the refund</h2><p>Record this only after the money has gone back to the guest.</p>
       <form method="post"><?php formToken('refund-order'); ?><input type="hidden" name="order_id" value="<?= e($data['id']) ?>"><input type="hidden" name="request_key" value="<?= newKey() ?>">
         <?php $methods(); ?>

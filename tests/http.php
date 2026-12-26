@@ -58,7 +58,9 @@ function checkBooks(Hms\Db $db): void
     check(!$db->all('SELECT entry_id FROM journal_lines GROUP BY entry_id HAVING SUM(amount) <> 0'), 'An entry does not balance');
     $sum = static fn(string $sql): int => (int)array_values($db->one($sql))[0];
     $account = static fn(string $code): int => $sum("SELECT COALESCE(SUM(l.amount), 0) FROM journal_lines l JOIN accounts a ON a.id = l.account_id WHERE a.code = '$code'");
-    check($account('1100') === $sum('SELECT COALESCE(SUM(CAST(total AS SIGNED) - CAST(cancelled_total AS SIGNED) - CAST(paid AS SIGNED) + CAST(refunded AS SIGNED)), 0) FROM orders'), 'Owed by guests differs from the orders');
+    $bills = static fn(string $status): int => $sum("SELECT COALESCE(SUM(CAST(paid AS SIGNED) - CAST(refunded AS SIGNED) - CAST(kept AS SIGNED)), 0) FROM bookings WHERE status IN ($status)");
+    check($account('2200') === -$bills("'held', 'booked', 'cancelled'"), 'Deposits differ from the bookings');
+    check($account('1100') === $sum('SELECT COALESCE(SUM(CAST(total AS SIGNED) - CAST(cancelled_total AS SIGNED) - CAST(paid AS SIGNED) + CAST(refunded AS SIGNED)), 0) FROM orders') - $bills("'in', 'out'"), 'Owed by guests differs from the orders');
     check($account('1200') === $sum('SELECT COALESCE(SUM(b.quantity * CAST(COALESCE(i.cost, 0) AS SIGNED)), 0) FROM stock_balances b JOIN catalog_items i ON i.id = b.item_id'), 'Stock value differs from the shelf');
     check($account('2000') === -$sum("SELECT COALESCE(SUM(amount), 0) FROM expenses WHERE status = 'approved'"), 'Owed to suppliers differs from unpaid expenses');
     foreach (['1000' => 'cash', '1010' => 'mobile_money', '1020' => 'card', '1030' => 'bank_transfer'] as $code => $method) {

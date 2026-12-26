@@ -121,7 +121,7 @@ $branding = $property['name'] ?? 'Hotel Management';
   <link rel="stylesheet" href="./themes.css">
   <?php if ($page === 'updates' && !empty($data['busy'])): ?><meta http-equiv="refresh" content="5;url=?page=updates"><?php endif; ?>
   <?php if (!empty($data['demo_profiles'])): ?><script src="./demo-login.js" defer></script><?php endif; ?>
-  <?php if ($page === 'reports'): ?><script src="./print.js" defer></script><?php endif; ?>
+  <?php if (in_array($page, ['reports', 'stay'], true)): ?><script src="./print.js" defer></script><?php endif; ?>
   <?php if ($errorMessage === '' && in_array($page, ['pos', 'receipt'], true)): ?><script src="./<?= $page ?>.js" defer></script><?php endif; ?>
 </head>
 <body>
@@ -202,7 +202,7 @@ $may = static fn(string|array $permission): bool => $signedIn && Platform::allow
     <?php elseif ($page === 'home'): ?>
     <?php if (!empty($user['demo_account'])): ?><p class="notice">Demo account · Sample hotel data</p><?php endif; ?>
     <p>Welcome, <?= e($user['name']) ?>. You’re signed in as <strong><?= e($user['role_name']) ?></strong>.</p>
-    <?php $tiles = array_filter(['pos', 'orders', 'till', 'sales', 'reports', 'expenses', 'banking', 'stock', 'catalog', 'accounts'], static fn(string $key): bool => $may($pages[$key][1])); ?>
+    <?php $tiles = array_filter(['pos', 'orders', 'till', 'rooms', 'bookings', 'sales', 'reports', 'expenses', 'banking', 'stock', 'catalog', 'accounts'], static fn(string $key): bool => $may($pages[$key][1])); ?>
     <?php if ($tiles): ?><div class="tiles"><?php foreach ($tiles as $key): ?><a href="?page=<?= e($key) ?>"><?= icon($pages[$key][2]) ?><?= e($pages[$key][0]) ?></a><?php endforeach; ?></div><?php endif; ?>
     <?php if ($pos && $may('orders.create')): $today = $pos->today(); ?><p>Today you took <b><?= e($today['orders']) ?></b> <?= (int)$today['orders'] === 1 ? 'order' : 'orders' ?> worth <b><?= e(Money::format((int)$today['sales'], $property['currency'])) ?></b><?php if ($may('payments.collect')): ?> and received <b><?= e(Money::format((int)$today['taken'], $property['currency'])) ?></b><?php endif; ?>.</p><?php endif; ?>
     <?php if ($pos && $may('orders.cancel.approve') && ($waiting = $pos->pendingCount())): ?><p class="notice wait"><?= icon('warning') ?><span><b><?= $waiting ?> <?= $waiting === 1 ? 'cancellation needs' : 'cancellations need' ?> a decision.</b> <a href="?page=orders&amp;show=cancel">Review now</a></span></p><?php endif; ?>
@@ -312,7 +312,7 @@ $may = static fn(string|array $permission): bool => $signedIn && Platform::allow
     <thead><tr><th>Time (UTC)</th><th>Actor</th><th>Action</th><th>Record ID</th></tr></thead><tbody>
     <?php foreach ($data['events'] as $event): ?><tr><td><?= e($event['occurred_at']) ?></td><td><?= e($event['username']) ?></td><td><?= e($event['action']) ?></td><td><?= e($event['subject_id']) ?></td></tr><?php endforeach; ?>
     </tbody></table></section>
-    <?php elseif (in_array($page, ['catalog', 'stock', 'sales', 'reports', 'mail', 'expenses', 'expense', 'banking', 'budgets', 'theme', 'updates'], true) && ($data || $page === 'theme')): require __DIR__ . '/views/' . $page . '.php'; ?>
+    <?php elseif (in_array($page, ['catalog', 'stock', 'sales', 'reports', 'mail', 'rooms', 'bookings', 'book', 'stay', 'roomsetup', 'expenses', 'expense', 'banking', 'budgets', 'theme', 'updates'], true) && ($data || $page === 'theme')): require __DIR__ . '/views/' . $page . '.php'; ?>
     <?php else: ?><a href="?">Return to start</a><?php endif; ?>
     <?php endif; ?>
   </main>

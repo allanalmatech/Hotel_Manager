@@ -13,6 +13,9 @@ final class Platform
         'orders.cancel.approve' => 'Approve or reject cancellations',
         'refunds.execute' => 'Pay out refunds',
         'tills.review' => 'Review all till shifts',
+        'bookings.manage' => 'Book rooms, and check guests in and out',
+        'rooms.clean' => 'See rooms to clean and mark them clean',
+        'rooms.manage' => 'Set up rooms and their prices, and close rooms for repair',
         'reports.view' => 'See sales totals and profit',
         'stock.request' => 'Ask for stock to be added',
         'stock.adjust' => 'Receive and count stock, and approve stock requests',
@@ -31,19 +34,19 @@ final class Platform
     ];
     /** Permissions that still work for staff limited to a department or outlet. Records are filtered to that scope. */
     private const SCOPED = ['workspace.view', 'orders.create', 'payments.collect', 'orders.cancel.request', 'orders.cancel.approve',
-        'refunds.execute', 'tills.review', 'reports.view', 'stock.request', 'stock.adjust', 'catalog.propose', 'expenses.record', 'expenses.approve', 'money.move'];
+        'refunds.execute', 'tills.review', 'reports.view', 'stock.request', 'stock.adjust', 'catalog.propose', 'expenses.record', 'expenses.approve', 'money.move', 'bookings.manage', 'rooms.clean'];
     private const TEMPLATES = [
         'Admin' => ['workspace.view', 'property.manage', 'audit.view', 'catalog.manage', 'stock.adjust', 'orders.create',
-            'orders.cancel.request', 'orders.cancel.approve', 'tills.review', 'reports.view', 'expenses.record', 'expenses.approve', 'ledgers.view', 'reports.send'],
+            'orders.cancel.request', 'orders.cancel.approve', 'tills.review', 'reports.view', 'expenses.record', 'expenses.approve', 'ledgers.view', 'reports.send', 'bookings.manage', 'rooms.clean', 'rooms.manage'],
         'Manager' => ['workspace.view', 'reports.view', 'catalog.propose', 'stock.adjust', 'orders.create', 'payments.collect', 'orders.cancel.request',
-            'orders.cancel.approve', 'refunds.execute', 'tills.review', 'expenses.record', 'expenses.approve'],
-        'Supervisor' => ['workspace.view', 'orders.create', 'orders.cancel.request', 'catalog.propose', 'stock.request', 'expenses.record'],
-        'Receptionist' => ['workspace.view', 'orders.create', 'payments.collect', 'orders.cancel.request', 'catalog.propose', 'stock.request', 'expenses.record', 'money.move'],
+            'orders.cancel.approve', 'refunds.execute', 'tills.review', 'expenses.record', 'expenses.approve', 'bookings.manage', 'rooms.clean'],
+        'Supervisor' => ['workspace.view', 'orders.create', 'orders.cancel.request', 'catalog.propose', 'stock.request', 'expenses.record', 'rooms.clean'],
+        'Receptionist' => ['workspace.view', 'orders.create', 'payments.collect', 'orders.cancel.request', 'catalog.propose', 'stock.request', 'expenses.record', 'money.move', 'bookings.manage', 'rooms.clean'],
         'Cashier' => ['workspace.view', 'orders.create', 'payments.collect', 'orders.cancel.request', 'catalog.propose', 'stock.request', 'expenses.record'],
         'Waiter' => ['workspace.view', 'orders.create', 'orders.cancel.request'],
         'General Staff' => ['workspace.view'],
         'Finance' => ['workspace.view', 'reports.view', 'refunds.execute', 'tills.review', 'expenses.record', 'expenses.approve', 'money.move', 'ledgers.view', 'books.close'],
-        'Housekeeping' => ['workspace.view'], 'HR' => ['workspace.view'],
+        'Housekeeping' => ['workspace.view', 'rooms.clean'], 'HR' => ['workspace.view'],
         'Storekeeper' => ['workspace.view', 'stock.adjust', 'catalog.propose', 'expenses.record'],
     ];
     private Db $db;

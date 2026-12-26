@@ -36,5 +36,10 @@
     "report_recipients": ["SELECT", "INSERT", "UPDATE"],
     "report_schedules": ["SELECT", "INSERT", "UPDATE"],
     "report_schedule_recipients": ["SELECT", "INSERT"],
-    "report_sends": ["SELECT", "INSERT", "UPDATE"]
+    "report_sends": ["SELECT", "INSERT", "UPDATE"],
+    "room_types": ["SELECT", "INSERT", "UPDATE"],
+    "rooms": ["SELECT", "INSERT", "UPDATE"],
+    "bookings": ["SELECT", "INSERT", "UPDATE"],
+    "room_closures": ["SELECT", "INSERT", "UPDATE"],
+    "room_nights": ["SELECT", "INSERT", "UPDATE", "DELETE"]
 }

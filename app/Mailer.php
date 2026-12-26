@@ -359,7 +359,9 @@ final class Mailer
             throw new Rejected('Stopped, because the person who set it up can no longer send reports.');
         }
         $business = $platform->business($user);
-        $reports = new Reports($this->db, $user, $business, $platform->organization($user)['outlets']);
+        $outlets = $platform->organization($user)['outlets'];
+        (new Stays($this->db, $user, $business, $outlets))->catchUp();
+        $reports = new Reports($this->db, $user, $business, $outlets);
         if (!isset($reports->available()[$schedule['report']])) {
             throw new Rejected('Stopped, because the person who set it up can no longer see this report.');
         }

@@ -18,17 +18,19 @@ final class Books
     public const SUPPLIERS = '2000';
     /** Goods received add to this and paying for them takes it back, so buying stock is not counted as a cost twice. */
     public const STOCK_BOUGHT = '2100';
+    /** Money from guests who have not arrived yet. It moves to their bill when they check in. */
+    public const DEPOSITS = '2200';
     public const OWNER = '3000';
     public const SALES = '4000';
     public const GOODS_SOLD = '5000';
     public const STOCK_LOST = '5100';
     public const TILL_GAP = '5200';
     public const MONEY = ['cash' => self::CASH, 'mobile_money' => self::MOBILE, 'card' => self::CARD, 'bank_transfer' => self::BANK];
-    /** Code => name, kind, whether staff can choose it as a spending category. Kept equal to migration 005. */
+    /** Code => name, kind, whether staff can choose it as a spending category. Kept equal to migrations 005 and 008. */
     private const STARTERS = [
         self::CASH => ['Cash', 'asset', 0], self::MOBILE => ['Mobile money', 'asset', 0], self::CARD => ['Card payments', 'asset', 0], self::BANK => ['Bank', 'asset', 0],
         self::GUESTS => ['Owed by guests', 'asset', 0], self::STOCK => ['Stock on the shelf', 'asset', 0],
-        self::SUPPLIERS => ['Owed to suppliers', 'liability', 0], self::STOCK_BOUGHT => ['Stock bought for selling', 'liability', 1],
+        self::SUPPLIERS => ['Owed to suppliers', 'liability', 0], self::STOCK_BOUGHT => ['Stock bought for selling', 'liability', 1], self::DEPOSITS => ['Deposits from guests', 'liability', 0],
         self::OWNER => ['Owner and opening balances', 'equity', 0], self::SALES => ['Sales', 'income', 0],
         self::GOODS_SOLD => ['Cost of goods sold', 'expense', 0], self::STOCK_LOST => ['Stock lost, wasted or revalued', 'expense', 0], self::TILL_GAP => ['Till differences', 'expense', 0],
         '6010' => ['Power, water and internet', 'expense', 1], '6020' => ['Cleaning supplies', 'expense', 1], '6030' => ['Wages and staff allowances', 'expense', 1],

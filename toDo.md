@@ -141,20 +141,20 @@ This checklist is a live work log. All boxes start unchecked because this expans
 ## Phase 4 — Property Management System and hotel operations
 
 - [ ] P4.01 Model guest/reference records, secure private data, search scope, retention and minimal fields; prevent unauthorized guest exports.
-- [ ] P4.02 Room types/rates, capacity, room inventory, amenities/status, out-of-service periods, room availability calendar.
-- [ ] P4.03 Booking/reservation for single/multiple rooms, dates, guests, agreed rate, booking status, deposit; expiring tentative holds.
-- [ ] P4.04 Prevent overlapping confirmed/held room-night allocations transactionally; test concurrent reservation of last room.
+- [x] P4.02 Room types/rates, capacity, room inventory, amenities/status, out-of-service periods, room availability calendar.
+- [x] P4.03 Booking/reservation for single/multiple rooms, dates, guests, agreed rate, booking status, deposit; expiring tentative holds.
+- [x] P4.04 Prevent overlapping confirmed/held room-night allocations transactionally; test concurrent reservation of last room.
 - [ ] P4.05 Reservation edits, authorized cancellation/no-show policy, group booking; preserve change history.
-- [ ] P4.06 Walk-in/check-in: available clean room assignment, check-in date/guest/rate, deposit and folio opening.
-- [ ] P4.07 Active folio and charge lines, nightly room charges, POS/service charges, balance/pending payment and deposit allocation.
-- [ ] P4.08 Implement room-charge from POS to valid in-house folio (scoped lookup and approval rules); guest balance increases without cash or duplicate income.
+- [x] P4.06 Walk-in/check-in: available clean room assignment, check-in date/guest/rate, deposit and folio opening.
+- [x] P4.07 Active folio and charge lines, nightly room charges, POS/service charges, balance/pending payment and deposit allocation.
+- [x] P4.08 Implement room-charge from POS to valid in-house folio (scoped lookup and approval rules); guest balance increases without cash or duplicate income.
 - [ ] P4.09 Night audit job by property/business date; check status, post each eligible charge once, record rerun and exceptions; handle no-shows per policy.
-- [ ] P4.10 Checkout: review bills and payments, approved credit arrangement if permitted, invoice/receipt, folio close, housekeeping task.
+- [x] P4.10 Checkout: review bills and payments, approved credit arrangement if permitted, invoice/receipt, folio close, housekeeping task.
 - [ ] P4.11 Housekeeping statuses/tasks and staff assignment, mobile completion, inspection, handover; independent occupancy vs cleanliness.
 - [ ] P4.12 Generic resources/services booking (capacity, slot/availability, price units, lead time, conflicts, fulfillment and completion), link to orders/folios.
 - [ ] P4.13 Sauna migrated as configurable service with appropriate sessions/optional metadata and privacy controls; verify legacy parity.
 - [ ] P4.14 Reception/manager dashboard: arrivals/departures, availability, room status, outstanding folios and service bookings.
-- [ ] P4.15 Occupancy/room-night, ADR/RevPAR definitions and reports; distinguish sellable room-night vs occupied; handle zero denominator.
+- [x] P4.15 Occupancy/room-night, ADR/RevPAR definitions and reports; distinguish sellable room-night vs occupied; handle zero denominator.
 - [ ] **G4:** Reserve -> check in -> service/order to folio -> night audit rerun -> pay/checkout -> dirty/clean room. No duplicated booking or revenue. MVP ready for pilot only after applicable P8 tests.
 
 ## Phase 5 — Inventory, procurement, assets and service resources
