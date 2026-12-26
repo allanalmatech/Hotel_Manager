@@ -1,0 +1,27 @@
+# Implementation progress
+
+Update this file in the same change as implementation work. Record what changed, the checks actually run, blockers, and the next step. The roadmap and detailed gate checklist remain in [`ROADMAP.md`](ROADMAP.md) and [`toDo.md`](toDo.md).
+
+## 2026-12-26 — Claude Code handoff
+
+- Added [`CLAUDE.md`](CLAUDE.md) with takeover instructions, baseline revision, source map, deployed demo details, verification gaps, and the next engineering checkpoint.
+- Prepared a source-only handoff of the current app, migrations, tests, and planning/deployment documentation. Use the upstream baseline for legacy source and Git history; no credentials, legacy SQL dumps, or live data are needed or packaged.
+
+## 2026-12-26 — Hosted demo preview
+
+- Added `003_demo.sql`, an owner-only **Demo mode** switch, and login-page autofill for the synthetic reception and cashier accounts. Demo accounts are outlet-scoped and read-only. Switching off hides the accounts, blocks sign-in, and revokes existing demo sessions.
+- Staged the current milestone on `<server-ip>` using dedicated PHP-FPM, an isolated `hotel_manager_demo` schema, and Nginx bound to a loopback-only port. Migration health passed and demo mode is **on**. Host smoke checks passed for both account cards, demo sign-in, scope and management-route denial, owner switch, session revocation, setup lock, and private source-path denial. PHP lint and JavaScript syntax check passed locally.
+- Reclaimed about 79 MiB from `C:\temp` by removing this project's disposable local MariaDB instance. Rechecked fresh migrations on the hosted isolated demo rather than reusing the interrupted local schema.
+- **Public demo live:** created the DNS-only Cloudflare `A` record for `hmgr.ecoguard.asutdev.site` → `<server-ip>`. Installed a Let's Encrypt certificate on the dedicated Nginx virtual host and configured automatic renewal with an Nginx reload hook. Verified the public HTTPS login page, both demo choices, secure session cookies, demo sign-in and outlet scoping, HTTP-to-HTTPS redirect, and `404` for the setup and private source paths. Demo mode remains enabled.
+
+## 2026-12-26 — Organization and staff scopes
+
+- **Target:** P1.14 and P1.18–P1.25, organization and account-scope subset. Add departments/outlets and enforce property, department and outlet access in the workspace and administration routes.
+- Implemented department/outlet creation and renaming, scoped workspace access, account reassignment and session revocation, plus `002_organization.sql` and explicit CLI upgrades with interrupted-migration detection. PHP lint passed. A full local database initially interrupted fresh-install and upgrade checks; the CLI refused to replay the interrupted migration. Fresh installation with the new schema passed at the hosted demo. Upgrade from an earlier release has not yet passed end-to-end.
+- **Open gates:** G0 and G1 remain partial. No sanitized deployed legacy schema or representative fixture has been supplied. POS, PMS, finance, inventory and later milestones remain pending.
+
+## 2026-12-26 — Initial platform slice
+
+- Added migration `001_platform.sql`, CLI preparation, a one-time token-gated web installer, property settings, staff accounts and custom roles, account session revocation, and a property audit log.
+- PHP lint, disposable MariaDB HTTP integration, and Apache subdirectory access checks passed. The installer locked after use and Apache denied legacy source, configuration and SQL routes. See [`docs/baseline-audit.md`](docs/baseline-audit.md) for evidence.
+- Release targets are recorded in [`docs/deployment.md`](docs/deployment.md).
