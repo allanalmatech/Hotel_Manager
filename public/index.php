@@ -1,14 +1,19 @@
 <?php
 declare(strict_types=1);
 
+use Hms\Catalog;
 use Hms\Db;
 use Hms\Platform;
+use Hms\Pos;
 use Hms\Rejected;
 use function Hms\input;
 
 require __DIR__ . '/../app/Core.php';
 require __DIR__ . '/../app/Organization.php';
 require __DIR__ . '/../app/Demo.php';
+require __DIR__ . '/../app/Money.php';
+require __DIR__ . '/../app/Catalog.php';
+require __DIR__ . '/../app/Pos.php';
 require __DIR__ . '/../app/Platform.php';
 
 ini_set('display_errors', '0');
@@ -16,23 +21,61 @@ header('Cache-Control: no-store');
 header('Content-Type: text/html; charset=UTF-8');
 header('X-Content-Type-Options: nosniff');
 header('Referrer-Policy: no-referrer');
-header("Content-Security-Policy: default-src 'none'; style-src 'self'; script-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'");
+header("Content-Security-Policy: default-src 'none'; style-src 'self'; script-src 'self'; connect-src 'self'; font-src 'self'; img-src 'self' blob:; form-action 'self'; base-uri 'none'; frame-ancestors 'none'");
+
+/** The POS submits in the background so that a lost connection never loses the basket. */
+function wantsJson(): bool
+{
+    return ($_SERVER['HTTP_ACCEPT'] ?? '') === 'application/json';
+}
+
+function queryId(string $key): int
+{
+    $value = $_GET[$key] ?? '';
+    return is_string($value) && preg_match('/^[1-9][0-9]{0,8}$/D', $value) ? (int)$value : 0;
+}
+
+function queryText(string $key, string $pattern): string
+{
+    $value = $_GET[$key] ?? '';
+    return is_string($value) && preg_match($pattern, trim($value)) ? trim($value) : '';
+}
+
+function queryDate(string $key): string
+{
+    $value = queryText($key, '/^20[0-9]{2}-[0-9]{2}-[0-9]{2}$/D');
+    return $value !== '' && checkdate((int)substr($value, 5, 2), (int)substr($value, 8, 2), (int)substr($value, 0, 4)) ? $value : '';
+}
 
 function go(string $page): void
 {
+    if (wantsJson()) {
+        header('Content-Type: application/json');
+        exit(json_encode(['next' => '?page=' . $page], JSON_THROW_ON_ERROR));
+    }
     header('Location: ?page=' . $page, true, 303);
     exit;
 }
 
+// Page => label, permission (any one of a list), menu icon. Pages without an icon stay out of the menu.
 $pages = [
-    'home' => ['Workspace', 'workspace.view'],
-    'business' => ['Business profile', 'property.manage'],
-    'organization' => ['Departments & outlets', 'property.manage'],
-    'accounts' => ['Staff accounts', 'accounts.manage'],
-    'roles' => ['Custom roles', 'roles.create'],
-    'demo' => ['Demo mode', 'accounts.manage'],
-    'audit' => ['Activity log', 'audit.view'],
-    'password' => ['Password', 'workspace.view'],
+    'home' => ['Home', 'workspace.view', 'home'],
+    'pos' => ['Sell', 'orders.create', 'pos'],
+    'orders' => ['Orders', ['orders.create', 'payments.collect', 'orders.cancel.approve', 'refunds.execute'], 'list'],
+    'order' => ['Order', ['orders.create', 'payments.collect', 'orders.cancel.approve', 'refunds.execute'], ''],
+    'receipt' => ['Receipt', 'payments.collect', ''],
+    'till' => ['My till', ['payments.collect', 'refunds.execute', 'tills.review'], 'till'],
+    'sales' => ['Sales', 'reports.view', 'chart'],
+    'stock' => ['Stock', ['stock.adjust', 'stock.request'], 'box'],
+    'catalog' => ['Products & services', ['catalog.manage', 'catalog.propose'], 'tag'],
+    'image' => ['Picture', 'workspace.view', ''],
+    'business' => ['Business profile', 'property.manage', 'building'],
+    'organization' => ['Departments & outlets', 'property.manage', 'map'],
+    'accounts' => ['Staff accounts', 'accounts.manage', 'people'],
+    'roles' => ['Roles', 'roles.create', 'shield'],
+    'demo' => ['Demo mode', 'accounts.manage', 'eye'],
+    'audit' => ['Activity log', 'audit.view', 'clock'],
+    'password' => ['Password', 'workspace.view', 'key'],
 ];
 $page = 'unavailable';
 $errorMessage = '';
@@ -40,6 +83,7 @@ $user = $property = null;
 $flash = '';
 $csrf = '';
 $data = [];
+$pos = null;
 
 try {
     $secure = !empty($_SERVER['HTTPS']) && strtolower($_SERVER['HTTPS']) !== 'off';
@@ -55,7 +99,8 @@ try {
     session_start();
     $csrf = $_SESSION['csrf'] ??= bin2hex(random_bytes(32));
 
-    $platform = new Platform(new Db());
+    $db = new Db();
+    $platform = new Platform($db);
     $installed = $platform->installed();
     $user = $installed ? $platform->currentUser() : null;
     if (!Platform::canManageDemo($user)) {
@@ -105,10 +150,64 @@ try {
             $data = $platform->organization($user) + ['accounts' => $platform->accounts($user), 'roles' => $platform->roles($user)];
         } elseif ($page === 'home' || $page === 'organization') {
             $data = $platform->organization($user);
+        } elseif ($page === 'catalog') {
+            $catalog = new Catalog($db);
+            $data = $platform->organization($user) + ['categories' => $catalog->categories((int)$property['id']), 'items' => $catalog->items((int)$property['id'], Platform::allows($user, 'catalog.manage', (int)$property['id']) ? null : (int)$user['id']), 'edit' => queryId('item')];
+        } elseif ($page === 'stock') {
+            $catalog = new Catalog($db);
+            $ids = array_map('intval', array_column($platform->organization($user)['outlets'], 'id'));
+            $adjust = Platform::allows($user, 'stock.adjust', (int)$property['id']);
+            $data = ['stock' => $catalog->stock((int)$property['id'], $ids), 'movements' => $adjust ? $catalog->movements((int)$property['id'], $ids) : [],
+                'requests' => $catalog->requests((int)$property['id'], $ids, $adjust ? null : (int)$user['id'])];
+        } elseif ($page === 'image' && $method !== 'POST') {
+            session_write_close();
+            $jpeg = (new Catalog($db))->image((int)$property['id'], queryId('id'));
+            if ($jpeg === null) {
+                throw new Rejected('Picture not found.', 404);
+            }
+            header('Content-Type: image/jpeg');
+            header('Cache-Control: private, max-age=31536000, immutable');
+            exit($jpeg);
         } elseif ($page === 'roles') {
             $data = ['roles' => $platform->roles($user)];
         } elseif ($page === 'audit') {
             $data = ['events' => $platform->events($user)];
+        }
+    }
+
+    if ($user && $property && Platform::allows($user, [...$pages['orders'][1], ...$pages['till'][1], 'reports.view'], (int)$property['id'])) {
+        $pos = new Pos($db, $user, $property, $platform->organization($user)['outlets']);
+        if ($page === 'pos') {
+            $outlets = $platform->organization($user)['outlets'];
+            $chosen = isset($_GET['outlet']) ? queryId('outlet') : ($_SESSION['outlet'] ?? 0);
+            if (!in_array($chosen, $pos->outletIds(), true)) {
+                $chosen = count($outlets) === 1 ? (int)$outlets[0]['id'] : 0;
+            }
+            $_SESSION['outlet'] = $chosen;
+            $data = ['outlets' => $outlets, 'outlet' => $chosen, 'menu' => $chosen ? (new Catalog($db))->menu((int)$property['id'], $chosen) : [], 'shift' => $pos->openShift()];
+        } elseif ($page === 'orders') {
+            $view = $_GET['show'] ?? 'today';
+            $data = ['view' => is_string($view) && in_array($view, ['today', 'unpaid', 'cancel', 'refund', 'find'], true) ? $view : 'today'];
+            $paidBy = queryText('method', '/^[a-z_]{1,20}$/D');
+            $data['find'] = ['number' => queryText('number', '/^R?[0-9]{1,9}$/Di'), 'from' => queryDate('from'), 'to' => queryDate('to'),
+                'method' => isset(Pos::METHODS[$paidBy]) ? $paidBy : '', 'sheet' => queryId('sheet') ?: 1];
+            $data['orders'] = $pos->orders($data['view'], $data['view'] === 'find' ? $data['find'] : []);
+            $data['sum'] = $data['view'] === 'find' ? $pos->ordersTotal($data['find']) : null;
+        } elseif ($page === 'sales') {
+            $today = $pos->businessDate();
+            $to = queryDate('to') ?: $today;
+            $from = min(queryDate('from') ?: substr($today, 0, 8) . '01', $to);
+            $data = $pos->sales($from, $to) + ['from' => $from, 'to' => $to];
+        } elseif ($page === 'order') {
+            $data = $pos->order(queryId('id')) + ['shift' => $pos->openShift()];
+        } elseif ($page === 'receipt') {
+            $data = $pos->receipt(queryId('id'));
+            // One-time: reloading the page prints a copy, never a second original.
+            $data['print'] = $method === 'GET' && ($_SESSION['print'][0] ?? 0) === (int)$data['id'] ? $_SESSION['print'][1] : '';
+            unset($_SESSION['print']);
+        } elseif ($page === 'till') {
+            $data = ['shift' => $pos->openShift(), 'shifts' => $pos->shifts(), 'outlets' => $platform->organization($user)['outlets']];
+            $data['totals'] = $data['shift'] ? $pos->shiftTotals((int)$data['shift']['id']) : [];
         }
     }
 
@@ -130,14 +229,22 @@ try {
         if (!$user) {
             throw new Rejected('Unknown action.', 404);
         }
+        if (isset(Pos::ACTIONS[$action])) {
+            if (!$pos) {
+                throw new Rejected('You do not have permission for this action.', 403);
+            }
+            $next = $pos->action($action);
+            $_SESSION['print'] = $pos->print;
+            go($next);
+        }
         $platform->action($action, $user);
         if ($action === 'logout' || $action === 'change-password') {
             session_regenerate_id(true);
             $_SESSION = $action === 'logout' ? [] : ['flash' => 'Password updated. Sign in again.'];
             go('login');
         }
-        $_SESSION['flash'] = 'Changes saved.';
-        go($page);
+        $_SESSION['flash'] = $action === 'toggle-help' ? '' : 'Changes saved.';
+        go($page . (in_array($page, ['order', 'receipt'], true) ? '&id=' . queryId('id') : ''));
     }
     $flash = $_SESSION['flash'] ?? '';
     unset($_SESSION['flash']);
@@ -155,4 +262,9 @@ try {
     $page = 'unavailable';
 }
 
+if (wantsJson()) {
+    header('Content-Type: application/json');
+    exit(json_encode(['error' => $errorMessage], JSON_THROW_ON_ERROR));
+}
+$till = $pos?->openShift();
 require __DIR__ . '/../app/views.php';
