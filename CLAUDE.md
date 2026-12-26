@@ -27,7 +27,7 @@ Keep the numbered migrations immutable. Use a separate disposable schema for tes
 
 Public URL: `https://hmgr.ecoguard.asutdev.site/`. Hosting is the existing Nginx/PHP-FPM server at `<server-ip>`, with SSH access held by the operator. Cloudflare hosts a DNS-only `A` record for the exact hostname; the origin presents the Let's Encrypt certificate and redirects HTTP. Demo mode was enabled and public sign-in verified. See `docs/deployment.md` for setup and rollout guidance.
 
-The app is installed in `/srv/hms-demo`; Nginx serves `/srv/hms-demo/public` via `hms-demo-fpm.service`. The demo data is in `hotel_manager_demo`. Server-side environment settings and credentials are managed outside the app in the operator's private configuration directory; obtain access through the operator. Do not replace unrelated vhosts, change Cloudflare settings, treat demo data as hotel records, or use the live host to rehearse migrations.
+The app is installed in `<app-dir>`; Nginx serves `<app-dir>/public` via a dedicated PHP-FPM service. The demo data is in `<demo-database>`. Server-side environment settings and credentials are managed outside the app in the operator's private configuration directory; obtain access through the operator. Do not replace unrelated vhosts, change Cloudflare settings, treat demo data as hotel records, or use the live host to rehearse migrations.
 
 ## Next checkpoint
 

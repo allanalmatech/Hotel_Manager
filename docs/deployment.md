@@ -59,7 +59,7 @@ Take the HMS site offline and verify a restorable database backup before changin
 
 ## Hosted demo preview
 
-The current milestone is live at [hmgr.ecoguard.asutdev.site](https://hmgr.ecoguard.asutdev.site/). The Cloudflare record is DNS-only. Nginx serves HTTPS with an exact-host Let's Encrypt certificate, redirects public HTTP, and retains the ACME challenge path for renewal. The origin files are in `/srv/hms-demo`, with dedicated PHP-FPM and a separate loopback preview on a loopback-only port. The database `hotel_manager_demo` holds sample data only. Choose a demo account to fill the login form and select **Sign in**.
+The current milestone is live at [hmgr.ecoguard.asutdev.site](https://hmgr.ecoguard.asutdev.site/). The Cloudflare record is DNS-only. Nginx serves HTTPS with an exact-host Let's Encrypt certificate, redirects public HTTP, and retains the ACME challenge path for renewal. The origin files are in `<app-dir>`, with dedicated PHP-FPM and a separate loopback preview on a loopback-only port. The database `<demo-database>` holds sample data only. Choose a demo account to fill the login form and select **Sign in**.
 
 On a fresh demo installation only, set `HMS_DEMO_MODE=1`, use a schema name ending in `_demo`, and supply a private random `HMS_DEMO_SECRET` of at least 32 bytes. Installation creates the sample locations and low-privilege accounts and enables the preview. The bootstrap Super Admin can change visibility under **Demo mode**, using their current password. Turning it off also prevents demo logins and revokes demo sessions. Do not use this configuration on a real hotel database. Keep `HMS_ALLOW_LOOPBACK_HTTP` unset on publicly accessible application instances.
 
