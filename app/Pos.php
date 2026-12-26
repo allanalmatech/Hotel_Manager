@@ -24,6 +24,7 @@ final class Pos
 
     private Db $db;
     private Catalog $catalog;
+    private Books $books;
     private array $user;
     private array $business;
     private array $outlets;
@@ -37,6 +38,7 @@ final class Pos
     {
         $this->db = $db;
         $this->catalog = new Catalog($db);
+        $this->books = new Books($db);
         $this->user = $user;
         $this->business = $business;
         $this->outlets = array_column($outlets, null, 'id');
@@ -240,53 +242,27 @@ final class Pos
         if (!isset(self::ACTIONS[$action]) || !$this->may(self::ACTIONS[$action])) {
             throw new Rejected('You do not have permission for this action.', 403);
         }
-        for ($attempt = 1; ; $attempt++) {
-            try {
-                return $this->db->transaction(function () use ($action): string {
-                    // A locking read first, so later plain reads see everything committed before the locks were granted.
-                    if (!$this->db->one('SELECT id FROM users WHERE id = ? AND active = 1 AND session_version = ? FOR SHARE', [$this->actor, (int)$this->user['session_version']])) {
-                        throw new Rejected('Your session is no longer active.', 403);
-                    }
-                    return match ($action) {
-                        'place-order' => $this->placeOrder(),
-                        'pay-order' => $this->payOrder(),
-                        'print-receipt' => $this->printReceipt(),
-                        'request-cancel' => $this->requestCancel(),
-                        'decide-cancel' => $this->decideCancel(),
-                        'refund-order' => $this->refund(),
-                        'open-till' => $this->openTill(),
-                        'close-till' => $this->closeTill(),
-                    };
-                });
-            } catch (\mysqli_sql_exception $error) {
-                // Deadlock, lock wait, or a duplicate request key racing its first submission. Everything rolled back.
-                if (!in_array($error->getCode(), [1213, 1205, 1062], true) || $attempt >= 4) {
-                    throw $error;
-                }
-                usleep(random_int(10000, 60000));
+        return $this->db->retry(function () use ($action): string {
+            // A locking read first, so later plain reads see everything committed before the locks were granted.
+            if (!$this->db->one('SELECT id FROM users WHERE id = ? AND active = 1 AND session_version = ? FOR SHARE', [$this->actor, (int)$this->user['session_version']])) {
+                throw new Rejected('Your session is no longer active.', 403);
             }
-        }
+            return match ($action) {
+                'place-order' => $this->placeOrder(),
+                'pay-order' => $this->payOrder(),
+                'print-receipt' => $this->printReceipt(),
+                'request-cancel' => $this->requestCancel(),
+                'decide-cancel' => $this->decideCancel(),
+                'refund-order' => $this->refund(),
+                'open-till' => $this->openTill(),
+                'close-till' => $this->closeTill(),
+            };
+        });
     }
 
     private function log(string $event, int $subject): void
     {
         $this->db->run('INSERT INTO audit_events (property_id, actor_id, action, subject_id) VALUES (?, ?, ?, ?)', [$this->property, $this->actor, $event, $subject]);
-    }
-
-    private function number(string $sequence): int
-    {
-        $this->db->run('INSERT INTO document_sequences (property_id, name, counter) VALUES (?, ?, LAST_INSERT_ID(1))
-            ON DUPLICATE KEY UPDATE counter = LAST_INSERT_ID(counter + 1)', [$this->property, $sequence]);
-        return $this->db->id();
-    }
-
-    private static function requestKey(): string
-    {
-        $key = input('request_key', 32);
-        if (!preg_match('/^[0-9a-f]{32}$/D', $key)) {
-            throw new Rejected('Reload the page and try again.');
-        }
-        return $key;
     }
 
     private function method(): string
@@ -353,7 +329,7 @@ final class Pos
 
     private function placeOrder(): string
     {
-        $key = self::requestKey();
+        $key = requestKey();
         $outlet = positiveId('outlet_id');
         if (!isset($this->outlets[$outlet])) {
             throw new Rejected('That outlet is outside your work scope.', 403);
@@ -393,7 +369,7 @@ final class Pos
                 $this->db->one('SELECT quantity FROM stock_balances WHERE outlet_id = ? AND item_id = ? FOR UPDATE', [$outlet, (int)$line['id']]);
             }
         }
-        $number = $this->number('order');
+        $number = $this->db->next($this->property, 'order');
         $this->db->run('INSERT INTO orders (property_id, outlet_id, number, request_key, request_hash, destination, currency, total, business_date, created_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
             [$this->property, $outlet, $number, $key, $hash, $destination, $this->business['currency'], $total, $this->businessDate(), $this->actor]);
         $order = $this->db->id();
@@ -405,6 +381,9 @@ final class Pos
                 $this->catalog->move($this->property, $outlet, (int)$line['id'], -$line['quantity'], 'sale', $this->actor, $order);
             }
         }
+        $department = $this->books->department($outlet);
+        $this->books->post($this->property, $this->actor, null, 'order', $order, 'Order ' . $number, 'Sold at ' . $this->outlets[$outlet]['name'],
+            [[Books::GUESTS, $total, $department], [Books::SALES, -$total, $department]]);
         $this->log('order.place', $order);
         if ($method !== null && $total > 0) {
             $this->pay($this->db->one('SELECT * FROM orders WHERE id = ? FOR UPDATE', [$order]), (int)$shift, $key, $method, $total);
@@ -420,7 +399,7 @@ final class Pos
 
     private function payOrder(): string
     {
-        $key = self::requestKey();
+        $key = requestKey();
         $method = $this->method();
         $order = $this->lockOrder();
         $amount = Money::input('amount', $order['currency']);
@@ -456,6 +435,8 @@ final class Pos
             [$this->property, (int)$order['id'], $shift, $key, $method, $amount, $tendered, $reference, $this->actor]);
         $payment = $this->db->id();
         $this->db->run('UPDATE orders SET paid = paid + ? WHERE id = ?', [$amount, (int)$order['id']]);
+        $number = $this->db->next($this->property, 'receipt');
+        $this->postMoney('payment', $payment, $order, $method, $amount, sprintf('R%06d', $number), 'Order ' . $order['number'] . ' paid at ' . $this->outlets[(int)$order['outlet_id']]['name']);
         $lines = [];
         foreach ($this->db->all('SELECT name, sku, unit, unit_price, quantity - cancelled_quantity AS quantity FROM order_lines WHERE order_id = ? ORDER BY id', [(int)$order['id']]) as $line) {
             if ((int)$line['quantity'] > 0) {
@@ -469,11 +450,18 @@ final class Pos
             'paid_before' => (int)$order['paid'] - (int)$order['refunded'], 'method' => self::METHODS[$method], 'reference' => $reference,
             'amount' => $amount, 'tendered' => $tendered, 'balance' => $balance - $amount];
         $this->db->run('INSERT INTO receipts (property_id, number, order_id, payment_id, snapshot, prints) VALUES (?, ?, ?, ?, ?, 1)',
-            [$this->property, $this->number('receipt'), (int)$order['id'], $payment, json_encode($snapshot, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE)]);
+            [$this->property, $number, (int)$order['id'], $payment, json_encode($snapshot, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE)]);
         $receipt = $this->db->id();
         $this->print = [$receipt, 'original'];
         $this->log('payment.collect', $payment);
         return $receipt;
+    }
+
+    /** Money from a guest is positive, money given back is negative. */
+    private function postMoney(string $source, int $id, array $order, string $method, int $amount, string $document, string $detail): void
+    {
+        $department = $this->books->department((int)$order['outlet_id']);
+        $this->books->post($this->property, $this->actor, null, $source, $id, $document, $detail, [[Books::MONEY[$method], $amount, $department], [Books::GUESTS, -$amount, $department]]);
     }
 
     private function printReceipt(): string
@@ -532,7 +520,7 @@ final class Pos
         $note = input('decision_note', 200, $decision === 'rejected');
         if ($decision === 'approved') {
             $returned = self::quantities('returned', 999, true);
-            $lines = $this->db->all('SELECT x.quantity, l.id, l.item_id, l.unit_price, l.track_stock FROM cancellation_lines x JOIN order_lines l ON l.id = x.order_line_id WHERE x.request_id = ? ORDER BY l.item_id', [$requestId]);
+            $lines = $this->db->all('SELECT x.quantity, l.id, l.item_id, l.unit_price, l.unit_cost, l.track_stock FROM cancellation_lines x JOIN order_lines l ON l.id = x.order_line_id WHERE x.request_id = ? ORDER BY l.item_id', [$requestId]);
             $byLine = array_column($lines, null, 'id');
             foreach ($returned as $line => $quantity) {
                 if (!isset($byLine[$line]) || !$byLine[$line]['track_stock'] || $quantity > (int)$byLine[$line]['quantity']) {
@@ -540,16 +528,22 @@ final class Pos
                 }
             }
             $value = 0;
+            $wasted = 0;
             foreach ($lines as $line) {
                 $lineId = (int)$line['id'];
                 $value += (int)$line['unit_price'] * (int)$line['quantity'];
                 $this->db->run('UPDATE order_lines SET cancelled_quantity = cancelled_quantity + ? WHERE id = ?', [(int)$line['quantity'], $lineId]);
+                $wasted += $line['track_stock'] ? (int)$line['unit_cost'] * (int)$line['quantity'] : 0;
                 if (isset($returned[$lineId])) {
                     $this->db->run('UPDATE cancellation_lines SET returned_quantity = ? WHERE request_id = ? AND order_line_id = ?', [$returned[$lineId], $requestId, $lineId]);
-                    $this->catalog->move($this->property, (int)$order['outlet_id'], (int)$line['item_id'], $returned[$lineId], 'returned', $this->actor, $id);
+                    $wasted -= $this->catalog->move($this->property, (int)$order['outlet_id'], (int)$line['item_id'], $returned[$lineId], 'returned', $this->actor, $id);
                 }
             }
             $left = (int)$this->db->one('SELECT COALESCE(SUM(quantity - cancelled_quantity), 0) AS n FROM order_lines WHERE order_id = ?', [$id])['n'];
+            // What came back is worth stock again. The rest was used up without a sale.
+            $department = $this->books->department((int)$order['outlet_id']);
+            $this->books->post($this->property, $this->actor, null, 'cancel', $requestId, 'Order ' . $order['number'], 'Cancelled: ' . $request['reason'],
+                [[Books::SALES, $value, $department], [Books::GUESTS, -$value, $department], [Books::STOCK_LOST, $wasted, $department], [Books::GOODS_SOLD, -$wasted, $department]]);
             $this->db->run('UPDATE orders SET cancelled_total = cancelled_total + ?, status = ? WHERE id = ?', [$value, $left === 0 ? 'cancelled' : 'submitted', $id]);
         }
         $this->db->run('UPDATE cancellation_requests SET status = ?, decided_by = ?, decided_at = UTC_TIMESTAMP(6), decision_note = ? WHERE id = ?', [$decision, $this->actor, $note, $requestId]);
@@ -559,7 +553,7 @@ final class Pos
 
     private function refund(): string
     {
-        $key = self::requestKey();
+        $key = requestKey();
         $method = $this->method();
         $order = $this->lockOrder();
         $id = (int)$order['id'];
@@ -576,6 +570,7 @@ final class Pos
             [$this->property, $id, $shift, $key, $method, $amount, input('reference', 60, false), $this->actor]);
         $refund = $this->db->id();
         $this->db->run('UPDATE orders SET refunded = refunded + ? WHERE id = ?', [$amount, $id]);
+        $this->postMoney('refund', $refund, $order, $method, -$amount, 'Order ' . $order['number'], 'Money given back');
         $this->log('refund.execute', $refund);
         return 'order&id=' . $id;
     }
@@ -598,16 +593,21 @@ final class Pos
     private function closeTill(): string
     {
         $shift = $this->lockShift();
-        $expected = (int)$this->db->one("SELECT s.opening_float
+        $row = $this->db->one("SELECT s.opening_float
             + (SELECT COALESCE(SUM(p.amount), 0) FROM payments p WHERE p.shift_id = s.id AND p.method = 'cash')
-            - (SELECT COALESCE(SUM(f.amount), 0) FROM refunds f WHERE f.shift_id = s.id AND f.method = 'cash') AS expected
-            FROM till_shifts s WHERE s.id = ?", [$shift])['expected'];
+            - (SELECT COALESCE(SUM(f.amount), 0) FROM refunds f WHERE f.shift_id = s.id AND f.method = 'cash')
+            - (SELECT COALESCE(SUM(x.amount), 0) FROM expenses x WHERE x.shift_id = s.id AND x.status = 'paid') AS expected, s.outlet_id
+            FROM till_shifts s WHERE s.id = ?", [$shift]);
+        $expected = (int)$row['expected'];
         $counted = Money::input('counted_cash', $this->business['currency']);
         $note = input('note', 200, false);
         if ($counted !== $expected && $note === '') {
             throw new Rejected('Your count does not match the recorded sales. Count again, or add a note and close the till.');
         }
         $this->db->run('UPDATE till_shifts SET open_user_id = NULL, closed_at = UTC_TIMESTAMP(6), expected_cash = ?, counted_cash = ?, note = ? WHERE id = ?', [$expected, $counted, $note, $shift]);
+        $department = $this->books->department((int)$row['outlet_id']);
+        $this->books->post($this->property, $this->actor, null, 'till', $shift, 'Shift ' . $shift, ($counted < $expected ? 'Till short: ' : 'Till over: ') . $note,
+            [[Books::CASH, $counted - $expected, $department], [Books::TILL_GAP, $expected - $counted, $department]]);
         $this->log('till.close', $shift);
         return 'till';
     }

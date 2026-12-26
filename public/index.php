@@ -2,18 +2,26 @@
 declare(strict_types=1);
 
 use Hms\Catalog;
+use Hms\Books;
 use Hms\Db;
+use Hms\Finance;
+use Hms\Pdf;
 use Hms\Platform;
 use Hms\Pos;
 use Hms\Rejected;
+use Hms\Reports;
 use function Hms\input;
 
 require __DIR__ . '/../app/Core.php';
 require __DIR__ . '/../app/Organization.php';
 require __DIR__ . '/../app/Demo.php';
 require __DIR__ . '/../app/Money.php';
+require __DIR__ . '/../app/Books.php';
 require __DIR__ . '/../app/Catalog.php';
 require __DIR__ . '/../app/Pos.php';
+require __DIR__ . '/../app/Finance.php';
+require __DIR__ . '/../app/Reports.php';
+require __DIR__ . '/../app/Pdf.php';
 require __DIR__ . '/../app/Platform.php';
 
 ini_set('display_errors', '0');
@@ -47,6 +55,15 @@ function queryDate(string $key): string
     return $value !== '' && checkdate((int)substr($value, 5, 2), (int)substr($value, 8, 2), (int)substr($value, 0, 4)) ? $value : '';
 }
 
+/** Sends a file for saving. It never opens inside the application. */
+function download(string $name, string $type, string $content): void
+{
+    header('Content-Type: ' . $type);
+    header('Content-Disposition: attachment; filename="' . preg_replace('/[^A-Za-z0-9._-]+/', '-', $name) . '"');
+    header('Content-Length: ' . strlen($content));
+    exit($content);
+}
+
 function go(string $page): void
 {
     if (wantsJson()) {
@@ -66,6 +83,12 @@ $pages = [
     'receipt' => ['Receipt', 'payments.collect', ''],
     'till' => ['My till', ['payments.collect', 'refunds.execute', 'tills.review'], 'till'],
     'sales' => ['Sales', 'reports.view', 'chart'],
+    'reports' => ['Reports & ledgers', ['reports.view', 'ledgers.view'], 'trend'],
+    'expenses' => ['Expenses', ['expenses.record', 'expenses.approve', 'ledgers.view'], 'bill'],
+    'expense' => ['Expense', ['expenses.record', 'expenses.approve', 'ledgers.view'], ''],
+    'paper' => ['Receipt or invoice', ['expenses.record', 'expenses.approve', 'ledgers.view'], ''],
+    'banking' => ['Banking', ['money.move', 'expenses.approve'], 'bank'],
+    'budgets' => ['Budgets & closing', 'books.close', 'scale'],
     'stock' => ['Stock', ['stock.adjust', 'stock.request'], 'box'],
     'catalog' => ['Products & services', ['catalog.manage', 'catalog.propose'], 'tag'],
     'image' => ['Picture', 'workspace.view', ''],
@@ -84,6 +107,7 @@ $flash = '';
 $csrf = '';
 $data = [];
 $pos = null;
+$finance = null;
 
 try {
     $secure = !empty($_SERVER['HTTPS']) && strtolower($_SERVER['HTTPS']) !== 'off';
@@ -211,6 +235,47 @@ try {
         }
     }
 
+    if ($user && $property && Platform::allows($user, [...$pages['expenses'][1], ...$pages['banking'][1], 'reports.view', 'books.close'], (int)$property['id'])) {
+        $places = $platform->organization($user);
+        $finance = new Finance($db, $user, $property, $places['departments']);
+        $books = new Books($db);
+        $today = $books->today((int)$property['id']);
+        $to = queryDate('to') ?: $today;
+        $from = min(queryDate('from') ?: substr($today, 0, 8) . '01', $to);
+        if ($page === 'expenses') {
+            $status = queryText('status', '/^(asked|approved)$/D');
+            $data = ['find' => ['from' => $from, 'to' => $to, 'category' => queryId('category'), 'status' => $status, 'sheet' => queryId('sheet') ?: 1], 'today' => $today, 'departments' => $places['departments'],
+                'categories' => $finance->categories(), 'check' => Platform::allows($user, 'expenses.approve', (int)$property['id']) ? $finance->worthChecking() : [],
+                'budgets' => $finance->wholeHotel() && Platform::allows($user, ['expenses.approve', 'ledgers.view'], (int)$property['id']) ? $finance->budgets($today) : [], 'shift' => $pos?->openShift()];
+            $data['expenses'] = $finance->expenses($data['find']);
+        } elseif ($page === 'expense') {
+            $data = $finance->expense(queryId('id')) + ['shift' => $pos?->openShift()];
+        } elseif ($page === 'paper' && $method !== 'POST') {
+            $file = $finance->paper(queryId('id'));
+            download('expense-' . queryId('id') . ($file['mime'] === 'application/pdf' ? '.pdf' : '.jpg'), $file['mime'], $file['data']);
+        } elseif ($page === 'banking') {
+            $data = ['moves' => $finance->moves(), 'today' => $today, 'money' => Platform::allows($user, 'ledgers.view', (int)$property['id']) ? $books->money((int)$property['id']) : []];
+        } elseif ($page === 'budgets') {
+            $data = ['budgets' => $finance->budgets($today), 'today' => $today];
+        } elseif ($page === 'reports') {
+            $reports = new Reports($db, $user, $property, $places['outlets']);
+            $available = $reports->available();
+            $name = queryText('report', '/^[a-z]{1,20}$/D');
+            $name = isset($available[$name]) ? $name : (string)array_key_first($available);
+            $chosen = is_array($_GET['categories'] ?? null) ? array_values(array_unique(array_filter(array_map(static fn($id): int => is_string($id) && preg_match('/^[1-9][0-9]{0,8}$/D', $id) ? (int)$id : 0, $_GET['categories'])))) : [];
+            $filter = ['from' => $from, 'to' => $to, 'account' => queryId('account'), 'department' => queryId('department'), 'categories' => array_slice($chosen, 0, 100)];
+            $report = $reports->make($name, $filter);
+            $format = queryText('format', '/^(pdf|csv)$/D');
+            if ($format !== '' && $method !== 'POST') {
+                $file = strtolower($report['title']) . '-' . $filter['from'] . '-' . $filter['to'] . '.' . $format;
+                $made = 'Made ' . (new DateTimeImmutable('now', new DateTimeZone($property['timezone'])))->format('j M Y, H:i') . ' by ' . $user['name'] . '. Amounts in ' . $property['currency'] . '.';
+                $format === 'csv' ? download($file, 'text/csv; charset=UTF-8', $reports->csv($report)) : download($file, 'application/pdf', Pdf::render($reports->text($report), $property['name'], $made));
+            }
+            $data = ['name' => $name, 'available' => $available, 'filter' => $filter, 'report' => $reports->text($report), 'today' => $today, 'departments' => $places['departments'],
+                'accounts' => $name === 'ledger' ? $books->accounts((int)$property['id']) : [], 'categories' => $name === 'services' ? (new Catalog($db))->categories((int)$property['id']) : []];
+        }
+    }
+
     if ($method === 'POST') {
         $submitted = $_POST['csrf'] ?? null;
         if (!is_string($submitted) || !hash_equals($csrf, $submitted)) {
@@ -235,6 +300,14 @@ try {
             }
             $next = $pos->action($action);
             $_SESSION['print'] = $pos->print;
+            go($next);
+        }
+        if (isset(Finance::ACTIONS[$action])) {
+            if (!$finance) {
+                throw new Rejected('You do not have permission for this action.', 403);
+            }
+            $next = $finance->action($action);
+            $_SESSION['flash'] = 'Saved.';
             go($next);
         }
         $platform->action($action, $user);
