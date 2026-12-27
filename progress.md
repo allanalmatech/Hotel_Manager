@@ -2,6 +2,13 @@
 
 Update this file in the same change as implementation work. Record what changed, the checks actually run, blockers, and the next step. The roadmap and detailed gate checklist remain in [`ROADMAP.md`](ROADMAP.md) and [`toDo.md`](toDo.md).
 
+## 2026-12-27 — Service scheduling foundation
+
+- Added migration 009 for property/outlet-scoped resources and bookings, UTC intervals, capacity and request keys. Added restricted runtime grants.
+- Decisions: shared resources use seat capacity; exclusive resources use capacity one. Interval overlap enforcement requires transactional application logic and is not implemented yet.
+- Checks: new migration not yet verified. Existing baseline CI passed all eight suites before these changes.
+- Next: transactional booking operations, permission and audit integration, UI, POS integration and concurrency tests. Do not deploy this partial branch.
+
 ## 2026-12-26 — Rooms, bookings and guest bills
 
 - **Target:** the front desk part of Phase 4. Added `008_rooms.sql`, `app/Stays.php`, the **Rooms**, **Bookings** and **Room setup** pages, room bills on the till, room payments in tills and reports, and a **Rooms** occupancy report.
