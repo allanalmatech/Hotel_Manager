@@ -1,0 +1,31 @@
+name: Hotel Manager CI
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      HMS_DB_HOST: 127.0.0.1
+      HMS_DB_USER: root
+      HMS_DB_PASSWORD: root
+    steps:
+      - uses: actions/checkout@v4
+      - name: Start disposable MySQL
+        run: |
+          sudo systemctl start mysql
+          mysql -h 127.0.0.1 -uroot -proot -e 'SELECT VERSION()'
+      - name: Check PHP extensions
+        run: |
+          php -v
+          php -r 'foreach (["mysqli","mbstring","gd","curl"] as $e) if (!extension_loaded($e)) { fwrite(STDERR, "Missing $e\n"); exit(1); }'
+      - name: PHP syntax
+        run: find app bin public tests -name '*.php' -print0 | xargs -0 -n1 php -l
+      - name: JavaScript syntax
+        run: find public -name '*.js' -print0 | xargs -0 -n1 node --check
+      - name: Integration suites
+        run: bash tests/run.sh
