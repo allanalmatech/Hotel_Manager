@@ -1,45 +1,219 @@
 {
-    "installation": ["SELECT"],
-    "permissions": ["SELECT"],
-    "schema_migrations": ["SELECT"],
-    "properties": ["SELECT", "UPDATE"],
-    "roles": ["SELECT", "INSERT"],
-    "audit_events": ["SELECT", "INSERT"],
-    "role_permissions": ["SELECT", "INSERT", "DELETE"],
-    "users": ["SELECT", "INSERT", "UPDATE"],
-    "login_limits": ["SELECT", "INSERT", "UPDATE", "DELETE"],
-    "departments": ["SELECT", "INSERT", "UPDATE"],
-    "outlets": ["SELECT", "INSERT", "UPDATE"],
-    "document_sequences": ["SELECT", "INSERT", "UPDATE"],
-    "catalog_categories": ["SELECT", "INSERT", "UPDATE"],
-    "till_shifts": ["SELECT", "INSERT", "UPDATE"],
-    "orders": ["SELECT", "INSERT", "UPDATE"],
-    "order_lines": ["SELECT", "INSERT", "UPDATE"],
-    "receipts": ["SELECT", "INSERT", "UPDATE"],
-    "cancellation_requests": ["SELECT", "INSERT", "UPDATE"],
-    "cancellation_lines": ["SELECT", "INSERT", "UPDATE"],
-    "catalog_items": ["SELECT", "INSERT", "UPDATE", "DELETE"],
-    "catalog_images": ["SELECT", "INSERT", "UPDATE", "DELETE"],
-    "catalog_item_outlets": ["SELECT", "INSERT", "UPDATE", "DELETE"],
-    "stock_balances": ["SELECT", "INSERT", "UPDATE", "DELETE"],
-    "stock_requests": ["SELECT", "INSERT", "UPDATE", "DELETE"],
-    "catalog_prices": ["SELECT", "INSERT", "DELETE"],
-    "stock_movements": ["SELECT", "INSERT", "DELETE"],
-    "payments": ["SELECT", "INSERT"],
-    "refunds": ["SELECT", "INSERT"],
-    "journal_entries": ["SELECT", "INSERT"],
-    "journal_lines": ["SELECT", "INSERT"],
-    "expense_files": ["SELECT", "INSERT"],
-    "accounts": ["SELECT", "INSERT", "UPDATE"],
-    "expenses": ["SELECT", "INSERT", "UPDATE"],
-    "money_moves": ["SELECT", "INSERT", "UPDATE"],
-    "report_recipients": ["SELECT", "INSERT", "UPDATE"],
-    "report_schedules": ["SELECT", "INSERT", "UPDATE"],
-    "report_schedule_recipients": ["SELECT", "INSERT"],
-    "report_sends": ["SELECT", "INSERT", "UPDATE"],
-    "room_types": ["SELECT", "INSERT", "UPDATE"],
-    "rooms": ["SELECT", "INSERT", "UPDATE"],
-    "bookings": ["SELECT", "INSERT", "UPDATE"],
-    "room_closures": ["SELECT", "INSERT", "UPDATE"],
-    "room_nights": ["SELECT", "INSERT", "UPDATE", "DELETE"]
+    "installation": [
+        "SELECT"
+    ],
+    "permissions": [
+        "SELECT"
+    ],
+    "schema_migrations": [
+        "SELECT"
+    ],
+    "properties": [
+        "SELECT",
+        "UPDATE"
+    ],
+    "roles": [
+        "SELECT",
+        "INSERT"
+    ],
+    "audit_events": [
+        "SELECT",
+        "INSERT"
+    ],
+    "role_permissions": [
+        "SELECT",
+        "INSERT",
+        "DELETE"
+    ],
+    "users": [
+        "SELECT",
+        "INSERT",
+        "UPDATE"
+    ],
+    "login_limits": [
+        "SELECT",
+        "INSERT",
+        "UPDATE",
+        "DELETE"
+    ],
+    "departments": [
+        "SELECT",
+        "INSERT",
+        "UPDATE"
+    ],
+    "outlets": [
+        "SELECT",
+        "INSERT",
+        "UPDATE"
+    ],
+    "document_sequences": [
+        "SELECT",
+        "INSERT",
+        "UPDATE"
+    ],
+    "catalog_categories": [
+        "SELECT",
+        "INSERT",
+        "UPDATE"
+    ],
+    "till_shifts": [
+        "SELECT",
+        "INSERT",
+        "UPDATE"
+    ],
+    "orders": [
+        "SELECT",
+        "INSERT",
+        "UPDATE"
+    ],
+    "order_lines": [
+        "SELECT",
+        "INSERT",
+        "UPDATE"
+    ],
+    "receipts": [
+        "SELECT",
+        "INSERT",
+        "UPDATE"
+    ],
+    "cancellation_requests": [
+        "SELECT",
+        "INSERT",
+        "UPDATE"
+    ],
+    "cancellation_lines": [
+        "SELECT",
+        "INSERT",
+        "UPDATE"
+    ],
+    "catalog_items": [
+        "SELECT",
+        "INSERT",
+        "UPDATE",
+        "DELETE"
+    ],
+    "catalog_images": [
+        "SELECT",
+        "INSERT",
+        "UPDATE",
+        "DELETE"
+    ],
+    "catalog_item_outlets": [
+        "SELECT",
+        "INSERT",
+        "UPDATE",
+        "DELETE"
+    ],
+    "stock_balances": [
+        "SELECT",
+        "INSERT",
+        "UPDATE",
+        "DELETE"
+    ],
+    "stock_requests": [
+        "SELECT",
+        "INSERT",
+        "UPDATE",
+        "DELETE"
+    ],
+    "catalog_prices": [
+        "SELECT",
+        "INSERT",
+        "DELETE"
+    ],
+    "stock_movements": [
+        "SELECT",
+        "INSERT",
+        "DELETE"
+    ],
+    "payments": [
+        "SELECT",
+        "INSERT"
+    ],
+    "refunds": [
+        "SELECT",
+        "INSERT"
+    ],
+    "journal_entries": [
+        "SELECT",
+        "INSERT"
+    ],
+    "journal_lines": [
+        "SELECT",
+        "INSERT"
+    ],
+    "expense_files": [
+        "SELECT",
+        "INSERT"
+    ],
+    "accounts": [
+        "SELECT",
+        "INSERT",
+        "UPDATE"
+    ],
+    "expenses": [
+        "SELECT",
+        "INSERT",
+        "UPDATE"
+    ],
+    "money_moves": [
+        "SELECT",
+        "INSERT",
+        "UPDATE"
+    ],
+    "report_recipients": [
+        "SELECT",
+        "INSERT",
+        "UPDATE"
+    ],
+    "report_schedules": [
+        "SELECT",
+        "INSERT",
+        "UPDATE"
+    ],
+    "report_schedule_recipients": [
+        "SELECT",
+        "INSERT"
+    ],
+    "report_sends": [
+        "SELECT",
+        "INSERT",
+        "UPDATE"
+    ],
+    "room_types": [
+        "SELECT",
+        "INSERT",
+        "UPDATE"
+    ],
+    "rooms": [
+        "SELECT",
+        "INSERT",
+        "UPDATE"
+    ],
+    "bookings": [
+        "SELECT",
+        "INSERT",
+        "UPDATE"
+    ],
+    "room_closures": [
+        "SELECT",
+        "INSERT",
+        "UPDATE"
+    ],
+    "room_nights": [
+        "SELECT",
+        "INSERT",
+        "UPDATE",
+        "DELETE"
+    ],
+    "service_resources": [
+        "SELECT",
+        "INSERT",
+        "UPDATE"
+    ],
+    "service_bookings": [
+        "SELECT",
+        "INSERT",
+        "UPDATE"
+    ]
 }
