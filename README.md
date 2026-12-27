@@ -1,6 +1,6 @@
 # Hotel Management System
 
-Core PHP and MySQLi expansion of Sauna Manager. Working today: installation, staff and roles, departments and outlets, products and services, stock per outlet, the point of sale, receipts, tills, cancellation approval, refunds, expenses, banking, budgets, and reports and ledgers with PDF, print and spreadsheet output, which can also go out by email on a schedule. Bookings and HR are still to come, so it is not yet a full hotel release.
+Core PHP and MySQLi expansion of Sauna Manager. Working today: installation, staff and roles, departments and outlets, products and services, stock per outlet, the point of sale, receipts, tills, cancellation approval, refunds, expenses, banking, budgets, and reports and ledgers with PDF, print and spreadsheet output, which can also go out by email on a schedule. Rooms, bookings, check-in and guest bills work too. HR is still to come, so it is not yet a full hotel release.
 
 - [Setup and deployment](docs/deployment.md), including XAMPP and the planned Cloudflare host
 - [Updates from Git](docs/updates.md), installed by the Super Admin from the **Updates** page
@@ -27,7 +27,7 @@ Open `http://127.0.0.1:8187/`, use the short-lived setup token displayed by `pre
 
 PHP needs `mysqli`, `mbstring` and `gd` (for product pictures).
 
-To run the tests, give a local MySQL account rights on schemas called `hms_%`, set `HMS_DB_USER` and `HMS_DB_PASSWORD`, then run `tests/run.sh` from Bash. It drops and creates `hms_platform_test`, `hms_pos_test`, `hms_finance_test`, `hms_mail_test`, `hms_upgrade_test` and `hms_updates_test`. The `updates` test also creates and drops the database account `hms_updates_web`, so it needs `CREATE USER` and the grant option. Name one to run it alone, for example `tests/run.sh pos`. Never point it at a server that holds real data.
+To run the tests, give a local MySQL account rights on schemas called `hms_%`, set `HMS_DB_USER` and `HMS_DB_PASSWORD`, then run `tests/run.sh` from Bash. It drops and creates `hms_platform_test`, `hms_pos_test`, `hms_finance_test`, `hms_mail_test`, `hms_rooms_test`, `hms_upgrade_test` and `hms_updates_test`. The `updates` test also creates and drops the database account `hms_updates_web`, so it needs `CREATE USER` and the grant option. Name one to run it alone, for example `tests/run.sh pos`. Never point it at a server that holds real data.
 
 ## Access in this milestone
 
@@ -64,7 +64,24 @@ Giving someone `accounts.manage` or `roles.create` lets them register staff and 
 | `books.close` | Close the books up to a date, set budgets, expense kinds and the spending limit |
 | `reports.send` | Send reports by email. People can only send reports they may open themselves |
 
+| Room permission | What it allows |
+| --- | --- |
+| `bookings.manage` | Bookings, check-in, moves and check-out, including guest phone and ID details |
+| `rooms.clean` | See which rooms need cleaning and mark them clean, without guest names |
+| `rooms.manage` | Room types, prices, rooms and repairs, and agreeing another price for a guest |
+
 Default holders are listed in `Platform::TEMPLATES`.
+
+## How rooms work
+
+Set up the kinds of room, their prices and the rooms under **Room setup**. Each kind belongs to the outlet that sells it, usually a front desk, and staff see the rooms of the outlets in their work scope.
+
+- One booking is one room with its own bill. The database cannot give one room to two guests on the same night.
+- A held room goes back on sale when its time runs out. A deposit makes it a firm booking. A deposit is money owed to the guest until check-in.
+- The first night goes on the bill at check-in. Each later night goes on once it is over. This happens when anyone next opens a page, so it needs no scheduled job, and it is safe to repeat.
+- The till can put an order on the bill of a guest who is in the hotel. It counts as a sale when it is ordered and as money only when the bill is paid.
+- Wrong charges use the normal cancellation request. Check-out needs a settled bill and no open requests, and then sends the room to be cleaned.
+- When a booking is cancelled, its deposit stays until someone with `refunds.execute` gives it back or someone with `orders.cancel.approve` keeps it as income.
 
 ## How selling works
 

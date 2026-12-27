@@ -21,7 +21,7 @@ foreach ($data['menu'] as $item) {
 asort($categories);
 $outletName = array_column($data['outlets'], 'name', 'id')[$data['outlet']];
 ?>
-<div class="sell" id="pos" data-user="<?= e($user['id']) ?>" data-outlet="<?= e($data['outlet']) ?>" data-decimals="<?= Money::decimals($currency) ?>" data-csrf="<?= e($csrf) ?>">
+<div class="sell" id="pos" data-user="<?= e($user['id']) ?>" data-outlet="<?= e($data['outlet']) ?>" data-decimals="<?= Money::decimals($currency) ?>" data-csrf="<?= e($csrf) ?>" data-stay="<?= e(queryId('stay')) ?>">
   <main id="main" tabindex="-1">
     <h1 class="hidden">Sell at <?= e($outletName) ?></h1>
     <?php if ($flash !== ''): ?><p class="notice" role="status"><?= e($flash) ?></p><?php endif; ?>
@@ -51,11 +51,11 @@ $outletName = array_column($data['outlets'], 'name', 'id')[$data['outlet']];
     <p class="notice error" id="problem" role="alert" hidden></p>
     <div class="total"><span>Total</span><strong><small><?= e($currency) ?></small> <output id="total">0</output></strong></div>
     <?php if ($canPay && $data['shift']): ?><button type="button" class="gold xl" id="pay" disabled><?= icon('till') ?>Take payment</button><?php endif; ?>
-    <button type="button" class="<?= $canPay ? 'quiet lg' : 'gold xl' ?>" id="later" disabled><?= icon('send') ?><?= $canPay ? 'Send order, pay later' : 'Send order' ?></button>
+    <button type="button" class="<?= $canPay ? 'quiet lg' : 'gold xl' ?>" id="later" disabled><?= icon('send') ?><span id="later-text"><?= $canPay ? 'Send order, pay later' : 'Send order' ?></span></button>
     <button type="button" class="link" id="clear" hidden>Clear this order</button>
   </aside>
   <div class="phone-bar" id="phone-bar" hidden><a href="#order" id="phone-count">See items</a><output id="phone-total">0</output>
-    <button type="button" class="gold xl" id="phone-go"><?= $canPay && $data['shift'] ? icon('till') . 'Take payment' : icon('send') . 'Send order' ?></button></div>
+    <button type="button" class="gold xl" id="phone-go"><?= $canPay && $data['shift'] ? icon('till') . '<span id="phone-text">Take payment</span>' : icon('send') . '<span id="phone-text">Send order</span>' ?></button></div>
 </div>
 <?php if ($canPay && $data['shift']): ?>
 <div class="paying" id="paying" hidden>
@@ -85,6 +85,7 @@ $outletName = array_column($data['outlets'], 'name', 'id')[$data['outlet']];
 <dialog id="for-dialog" aria-labelledby="for-title">
   <form method="dialog"><h2 id="for-title">Who is it for?</h2>
     <div class="methods"><button type="button" data-for=""><?= icon('person') ?>Walk-in guest</button><button type="button" data-for="Table"><?= icon('table') ?>Table</button><button type="button" data-for="Room"><?= icon('bed') ?>Room</button></div>
+    <?php if ($data['guests']): ?><div id="for-guests" hidden><p>Tap the guest to put the order on their room bill.</p><div class="picks guests"><?php foreach ($data['guests'] as $guest): ?><button type="button" class="quiet" data-stay="<?= e($guest['id']) ?>" data-room="<?= e($guest['room']) ?>"><b><?= e($guest['room']) ?></b> <?= e($guest['guest']) ?></button><?php endforeach; ?></div></div><?php endif; ?>
     <label id="for-number" hidden><b id="for-label">Number</b><input id="for-input" maxlength="50" autocomplete="off"></label>
     <div class="split"><button type="button" class="quiet lg" id="for-close">Close</button><button class="lg" id="for-save" value="save" hidden>Save</button></div>
   </form>

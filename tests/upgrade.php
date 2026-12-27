@@ -10,7 +10,7 @@ if (!str_ends_with(getenv('HMS_DB_NAME') ?: '', '_test')) {
     fwrite(STDERR, "Use a disposable _test database.\n");
     exit(2);
 }
-foreach (['Core', 'Organization', 'Demo', 'Money', 'Books', 'Catalog', 'Pos', 'Updates', 'Platform', 'Themes'] as $file) {
+foreach (['Core', 'Organization', 'Demo', 'Money', 'Books', 'Catalog', 'Pos', 'Stays', 'Updates', 'Platform', 'Themes'] as $file) {
     require __DIR__ . "/../app/$file.php";
 }
 use Hms\Db;

@@ -15,6 +15,7 @@ final class Reports
         'services' => ['Services and items', 'What sold and what it earned', 'reports.view', 'tag', ['categories']],
         'tills' => ['Tills', 'Counts, short and over', 'reports.view', 'till', []],
         'cancelled' => ['Cancelled orders', 'Who asked and who agreed', 'reports.view', 'cancel', []],
+        'rooms' => ['Rooms', 'How full the hotel was', 'reports.view', 'bed', []],
         'expenses' => ['Expenses', 'What was spent, and on what', 'ledgers.view', 'cash', ['department']],
         'ledger' => ['Cash book and ledgers', 'Every movement, with a balance', 'ledgers.view', 'book', ['account', 'department']],
         'profit' => ['Profit and loss', 'Money earned less costs', 'ledgers.view', 'trend', ['department']],
@@ -161,6 +162,45 @@ final class Reports
         return ['columns' => [['Item', false], ['Sold', true], ['Earned', true], ['Cost', true], ['Left over', true], ['Against the time before', true]], 'rows' => $rows,
             'notes' => ['Earned is after cancellations, whether or not the bill is paid yet. Cost is the cost price of each item. Wages, rent and other expenses are not taken off here.',
                 'The last column compares with the ' . ($days === 1 ? 'day' : $days . ' days') . ' before.']];
+    }
+
+    /** Occupancy for each day, or for each month of a long period. Nights still to come are left out. */
+    private function rooms(array $filter): array
+    {
+        [$scope, $args] = $this->inOutlets('t');
+        $today = (new \DateTimeImmutable('now', new \DateTimeZone($this->business['timezone'])))->format('Y-m-d');
+        $to = min($filter['to'], $today);
+        $rooms = $this->db->all("SELECT r.created_on, r.retired_on FROM rooms r JOIN room_types t ON t.id = r.type_id WHERE $scope", $args);
+        $nights = array_column($this->db->all("SELECT n.night, SUM(n.closure_id IS NOT NULL) AS closed, COALESCE(SUM(o.status <> 'cancelled'), 0) AS used, COALESCE(SUM(CAST(o.total AS SIGNED) - CAST(o.cancelled_total AS SIGNED)), 0) AS earned
+            FROM room_nights n JOIN rooms r ON r.id = n.room_id JOIN room_types t ON t.id = r.type_id LEFT JOIN orders o ON o.id = n.order_id WHERE $scope AND n.night BETWEEN ? AND ? GROUP BY n.night", [...$args, $filter['from'], $to]), null, 'night');
+        $long = (new \DateTimeImmutable($filter['from']))->diff(new \DateTimeImmutable($filter['to']))->days > 62;
+        $sums = [];
+        $total = [0, 0, 0];
+        for ($day = new \DateTimeImmutable($filter['from']); $rooms && $day->format('Y-m-d') <= $to; $day = $day->modify('+1 day')) {
+            $date = $day->format('Y-m-d');
+            $night = $nights[$date] ?? ['closed' => 0, 'used' => 0, 'earned' => 0];
+            $there = count(array_filter($rooms, static fn(array $room): bool => $room['created_on'] <= $date && ($room['retired_on'] === null || $room['retired_on'] > $date)));
+            if (!$there && !isset($nights[$date])) {
+                continue; // Before the first room was set up.
+            }
+            $add = [max(0, $there - (int)$night['closed']), (int)$night['used'], (int)$night['earned']];
+            $name = $day->format($long ? 'F Y' : 'j M Y');
+            foreach ($add as $index => $value) {
+                $sums[$name][$index] = ($sums[$name][$index] ?? 0) + $value;
+                $total[$index] += $value;
+            }
+        }
+        $line = static fn(string $name, array $sum, string $style = ''): array => self::row([$name, (string)$sum[0], (string)$sum[1], $sum[0] ? round($sum[1] * 100 / $sum[0]) . '%' : 'None open', $sum[2],
+            $sum[1] ? intdiv($sum[2], $sum[1]) : '', $sum[0] ? intdiv($sum[2], $sum[0]) : ''], $style);
+        $rows = [];
+        foreach ($sums as $name => $sum) {
+            $rows[] = $line((string)$name, $sum);
+        }
+        if ($rows) {
+            $rows[] = $line('Total', $total, 'sum');
+        }
+        return ['columns' => [[$long ? 'Month' : 'Night', false], ['Rooms to sell', true], ['Sold', true], ['Full', true], ['Earned', true], ['Each sold room', true], ['Each room there was', true]], 'rows' => $rows,
+            'notes' => ['Rooms closed for repair are not counted as rooms to sell. A night counts once it is on a bill, which for guests who stay on is the next morning.', 'Meals and other services on room bills are not included.']];
     }
 
     private function tills(array $filter): array
@@ -368,11 +408,13 @@ final class Reports
 
         [$scope, $args] = $this->inOutlets('o');
         $moments = $this->moments($filter);
+        $places = strtr($scope, ['o.outlet_id' => 't.id', 'o.property_id' => 't.property_id']);
+        $source = static fn(string $row): string => "LEFT JOIN orders o ON o.id = $row.order_id LEFT JOIN bookings b ON b.id = $row.booking_id JOIN outlets t ON t.id = COALESCE(o.outlet_id, b.outlet_id)";
         $rows[] = self::row(['Money received from guests', '', ''], 'head');
         $received = 0;
         foreach ($this->db->all("SELECT t.method, SUM(t.amount) AS amount, SUM(t.amount > 0) AS n FROM (
-            SELECT p.method, CAST(p.amount AS SIGNED) AS amount FROM payments p JOIN orders o ON o.id = p.order_id WHERE $scope AND p.created_at >= ? AND p.created_at < ?
-            UNION ALL SELECT f.method, -CAST(f.amount AS SIGNED) FROM refunds f JOIN orders o ON o.id = f.order_id WHERE $scope AND f.created_at >= ? AND f.created_at < ?) t GROUP BY t.method ORDER BY t.method",
+            SELECT p.method, CAST(p.amount AS SIGNED) AS amount FROM payments p {$source('p')} WHERE $places AND p.created_at >= ? AND p.created_at < ?
+            UNION ALL SELECT f.method, -CAST(f.amount AS SIGNED) FROM refunds f {$source('f')} WHERE $places AND f.created_at >= ? AND f.created_at < ?) t GROUP BY t.method ORDER BY t.method",
             [...$args, ...$moments, ...$args, ...$moments]) as $line) {
             $rows[] = self::row([Pos::METHODS[$line['method']], $line['n'] . ((int)$line['n'] === 1 ? ' payment' : ' payments'), (int)$line['amount']]);
             $received += (int)$line['amount'];
@@ -385,8 +427,14 @@ final class Reports
         $rows[] = self::row(['Till differences', count($tills) > 1 ? (count($tills) - 1) . ' closed' : 'None closed', $gap]);
         $cancelled = $this->cancelled($filter)['rows'];
         $rows[] = self::row(['Cancellations agreed', $cancelled ? (count($cancelled) - 1) . ' asked for' : 'None asked for', $cancelled ? end($cancelled)['cells'][5] : 0]);
-        $unpaid = (int)$this->db->one("SELECT COALESCE(SUM(CAST(o.total AS SIGNED) - CAST(o.cancelled_total AS SIGNED) - CAST(o.paid AS SIGNED) + CAST(o.refunded AS SIGNED)), 0) AS n FROM orders o WHERE $scope AND o.business_date BETWEEN ? AND ?", [...$args, $filter['from'], $filter['to']])['n'];
-        $rows[] = self::row(['Still to be paid on these sales', '', $unpaid]);
+        $unpaid = (int)$this->db->one("SELECT COALESCE(SUM(CAST(o.total AS SIGNED) - CAST(o.cancelled_total AS SIGNED) - CAST(o.paid AS SIGNED) + CAST(o.refunded AS SIGNED)), 0) AS n FROM orders o WHERE $scope AND o.booking_id IS NULL AND o.business_date BETWEEN ? AND ?", [...$args, $filter['from'], $filter['to']])['n'];
+        $rows[] = self::row(['Still to be paid on these sales', 'Without room bills', $unpaid]);
+        [$scope, $args] = $this->inOutlets('b');
+        $bills = $this->db->one("SELECT COUNT(*) AS n, COALESCE(SUM((SELECT COALESCE(SUM(CAST(o.total AS SIGNED) - CAST(o.cancelled_total AS SIGNED)), 0) FROM orders o WHERE o.booking_id = b.id) - CAST(b.paid AS SIGNED) + CAST(b.refunded AS SIGNED)), 0) AS owed
+            FROM bookings b WHERE $scope AND b.status = 'in'", $args);
+        if ((int)$bills['n']) {
+            $rows[] = self::row(['Owed on open room bills now', $bills['n'] . ((int)$bills['n'] === 1 ? ' room' : ' rooms'), (int)$bills['owed']]);
+        }
 
         if (Platform::allows($this->user, 'ledgers.view', $this->property)) {
             $profit = $this->profit($filter)['rows'];

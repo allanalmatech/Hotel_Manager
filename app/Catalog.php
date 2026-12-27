@@ -55,7 +55,8 @@ final class Catalog
             WHERE i.property_id = ? AND i.active = 1 AND i.approval = \'approved\' AND ' . self::SOLD_AT . ' ORDER BY i.favorite DESC, i.name', [$outlet, $property, $outlet]);
     }
 
-    public const SOLD_AT = '(NOT EXISTS (SELECT 1 FROM catalog_item_outlets x WHERE x.item_id = i.id)
+    /** Room types are sold by booking them, never from the till. */
+    public const SOLD_AT = 'NOT EXISTS (SELECT 1 FROM room_types y WHERE y.item_id = i.id) AND (NOT EXISTS (SELECT 1 FROM catalog_item_outlets x WHERE x.item_id = i.id)
         OR EXISTS (SELECT 1 FROM catalog_item_outlets x WHERE x.item_id = i.id AND x.outlet_id = ?))';
 
     public function stock(int $property, array $outletIds): array

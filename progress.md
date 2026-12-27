@@ -2,6 +2,15 @@
 
 Update this file in the same change as implementation work. Record what changed, the checks actually run, blockers, and the next step. The roadmap and detailed gate checklist remain in [`ROADMAP.md`](ROADMAP.md) and [`toDo.md`](toDo.md).
 
+## 2026-12-26 — Rooms, bookings and guest bills
+
+- **Target:** the front desk part of Phase 4. Added `008_rooms.sql`, `app/Stays.php`, the **Rooms**, **Bookings** and **Room setup** pages, room bills on the till, room payments in tills and reports, and a **Rooms** occupancy report.
+- **Checks run** on PHP 8.3 and MySQL 8.0: all eight `tests/run.sh` suites and PHP and JavaScript lint. The new `rooms` suite covers a whole stay, two people booking one room at the same moment, holds, deposits, nights charged once, corrections, moves, repairs and what cleaners can see, and compares the books with the records throughout. Pages checked in Chromium at 1280 and 390 pixels wide, in a light and a dark theme, and the bill as it prints.
+- **Decisions to confirm with the owner:** the first night is charged at check-in, one price per night for each kind of room with no seasons, a late guest is not charged for nights nobody added, and deposits are kept or returned by hand.
+- **Partly done:** P4.01 (no rule yet for how long ID numbers are kept), P4.05 (changes are in the activity log without the old values), P4.09 (no exception list or automatic no-shows), P4.11 (clean or not only, no assigned tasks), P4.14 (service bookings).
+- **Not started:** P4.12 and P4.13, services with time slots, including sauna sessions. No taxes, invoices or credit at check-out.
+- **Next:** services booked by time slot, then HR.
+
 ## 2026-12-26 — Reports by email
 
 - **Target:** P7.08, P7.11 and the subscription part of Phase 7. Added `007_report_emails.sql`, `app/Mailer.php`, `app/Smtp.php`, `bin/send-reports.php` and the **Reports by email** page.

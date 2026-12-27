@@ -81,9 +81,9 @@ final class Pos
             $args = [...$args, ...$more];
         } else {
             $filter = match ($view) {
-                'unpaid' => "o.status = 'submitted' AND " . self::BALANCE . ' > 0',
+                'unpaid' => "o.booking_id IS NULL AND o.status = 'submitted' AND " . self::BALANCE . ' > 0',
                 'cancel' => self::PENDING,
-                'refund' => self::BALANCE . ' < 0',
+                'refund' => 'o.booking_id IS NULL AND ' . self::BALANCE . ' < 0',
                 default => 'o.business_date = ?',
             };
             if ($view === 'today') {
@@ -149,7 +149,8 @@ final class Pos
         $utc = new \DateTimeZone('UTC');
         $start = (new \DateTimeImmutable($from, $zone))->setTimezone($utc)->format('Y-m-d H:i:s');
         $end = (new \DateTimeImmutable($to, $zone))->modify('+1 day')->setTimezone($utc)->format('Y-m-d H:i:s');
-        $money = "SELECT x.method, x.amount FROM %s x JOIN orders o ON o.id = x.order_id WHERE $scope AND x.created_at >= ? AND x.created_at < ?";
+        $money = "SELECT x.method, x.amount FROM %s x LEFT JOIN orders eo ON eo.id = x.order_id LEFT JOIN bookings eb ON eb.id = x.booking_id JOIN outlets t ON t.id = COALESCE(eo.outlet_id, eb.outlet_id)
+            WHERE " . strtr($scope, ['o.outlet_id' => 't.id', 'o.property_id' => 't.property_id']) . ' AND x.created_at >= ? AND x.created_at < ?';
         return [
             'days' => $this->db->all("SELECT o.business_date AS day, COUNT(DISTINCT o.id) AS orders, $sums $lines GROUP BY o.business_date ORDER BY o.business_date DESC", [...$args, $from, $to]),
             'items' => $this->db->all("SELECT l.item_id, MAX(l.name) AS name, l.kind, $sums $lines GROUP BY l.item_id, l.kind HAVING quantity > 0 ORDER BY sales DESC LIMIT 200", [...$args, $from, $to]),
@@ -163,7 +164,7 @@ final class Pos
         $date = $this->businessDate();
         return $this->db->one('SELECT COUNT(*) AS orders, COALESCE(SUM(CAST(total AS SIGNED) - CAST(cancelled_total AS SIGNED)), 0) AS sales FROM orders
             WHERE property_id = ? AND created_by = ? AND business_date = ?', [$this->property, $this->actor, $date])
-            + $this->db->one('SELECT COALESCE(SUM(p.amount), 0) AS taken FROM payments p JOIN orders o ON o.id = p.order_id WHERE p.property_id = ? AND p.actor_id = ? AND o.business_date = ?', [$this->property, $this->actor, $date]);
+            + $this->db->one('SELECT COALESCE(SUM(p.amount), 0) AS taken FROM payments p WHERE p.property_id = ? AND p.actor_id = ? AND p.created_at >= ?', [$this->property, $this->actor, (new \DateTimeImmutable($date, new \DateTimeZone($this->business['timezone'])))->setTimezone(new \DateTimeZone('UTC'))->format('Y-m-d H:i:s')]);
     }
 
     public function pendingCount(): int
@@ -200,11 +201,14 @@ final class Pos
     {
         [$scope, $args] = $this->visible();
         $receipt = $this->db->one('SELECT r.* FROM receipts r JOIN orders o ON o.id = r.order_id WHERE ' . $scope . ' AND r.id = ?', [...$args, $id]);
+        if (!$receipt && $this->outlets) {
+            $receipt = $this->db->one('SELECT r.* FROM receipts r JOIN bookings b ON b.id = r.booking_id WHERE r.property_id = ? AND r.id = ? AND b.outlet_id IN (' . implode(',', $this->outletIds()) . ')', [$this->property, $id]);
+        }
         if (!$receipt) {
             throw new Rejected('Receipt not found.', 404);
         }
         $receipt['snapshot'] = json_decode($receipt['snapshot'], true, 16, JSON_THROW_ON_ERROR);
-        $receipt['cancelled_total'] = (int)$this->db->one('SELECT cancelled_total FROM orders WHERE id = ?', [(int)$receipt['order_id']])['cancelled_total'];
+        $receipt['cancelled_total'] = $receipt['order_id'] === null ? 0 : (int)$this->db->one('SELECT cancelled_total FROM orders WHERE id = ?', [(int)$receipt['order_id']])['cancelled_total'];
         return $receipt;
     }
 
@@ -340,13 +344,25 @@ final class Pos
         if ($method !== null && !$this->may('payments.collect')) {
             throw new Rejected('You do not have permission to take payments.', 403);
         }
-        $hash = hash('sha256', json_encode([$outlet, $quantities, $destination, $method], JSON_THROW_ON_ERROR));
+        $stay = input('booking_id', 10, false) === '' ? null : positiveId('booking_id');
+        if ($stay !== null && $method !== null) {
+            throw new Rejected('Choose to be paid now or to put this on the room bill, not both.');
+        }
+        $hash = hash('sha256', json_encode([$outlet, $quantities, $destination, $method, $stay], JSON_THROW_ON_ERROR));
         $earlier = $this->db->one('SELECT id, number, request_hash, created_by FROM orders WHERE property_id = ? AND request_key = ?', [$this->property, $key]);
         if ($earlier) {
             if ((int)$earlier['created_by'] !== $this->actor || !hash_equals($earlier['request_hash'], $hash)) {
                 throw new Rejected('This order was already sent as order ' . $earlier['number'] . '. Clear the basket to start a new one.', 409);
             }
             return $this->afterSale((int)$earlier['id']);
+        }
+        if ($stay !== null) {
+            // The lock keeps the guest from checking out while this is added to their bill.
+            $guest = $this->db->one("SELECT b.guest, r.number FROM bookings b JOIN rooms r ON r.id = b.room_id WHERE b.id = ? AND b.property_id = ? AND b.status = 'in' AND b.allow_charges = 1 FOR UPDATE OF b", [$stay, $this->property]);
+            if (!$guest) {
+                throw new Rejected('This guest has checked out, or pays for each order. Take the payment now.', 409);
+            }
+            $destination = mb_substr('Room ' . $guest['number'] . ', ' . $guest['guest'], 0, 60);
         }
         $shift = $method === null ? null : $this->lockShift();
         $lines = [];
@@ -370,8 +386,8 @@ final class Pos
             }
         }
         $number = $this->db->next($this->property, 'order');
-        $this->db->run('INSERT INTO orders (property_id, outlet_id, number, request_key, request_hash, destination, currency, total, business_date, created_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
-            [$this->property, $outlet, $number, $key, $hash, $destination, $this->business['currency'], $total, $this->businessDate(), $this->actor]);
+        $this->db->run('INSERT INTO orders (property_id, outlet_id, booking_id, number, request_key, request_hash, destination, currency, total, business_date, created_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+            [$this->property, $outlet, $stay, $number, $key, $hash, $destination, $this->business['currency'], $total, $this->businessDate(), $this->actor]);
         $order = $this->db->id();
         foreach ($lines as $line) {
             $this->db->run('INSERT INTO order_lines (order_id, item_id, name, sku, kind, unit, track_stock, unit_price, unit_cost, quantity) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
@@ -409,6 +425,9 @@ final class Pos
                 throw new Rejected('This payment was already recorded. Reload the order.', 409);
             }
             return 'receipt&id=' . $earlier['id'];
+        }
+        if ($order['booking_id'] !== null) {
+            throw new Rejected('This order is on a room bill. Take the payment there.', 409);
         }
         if ($order['status'] !== 'submitted' || $this->hasPending((int)$order['id'])) {
             throw new Rejected('This order is cancelled or waiting for a cancellation decision.', 409);
@@ -559,6 +578,9 @@ final class Pos
         $id = (int)$order['id'];
         if ($this->db->one('SELECT id FROM refunds WHERE property_id = ? AND request_key = ? AND order_id = ?', [$this->property, $key, $id])) {
             return 'order&id=' . $id;
+        }
+        if ($order['booking_id'] !== null) {
+            throw new Rejected('This order is on a room bill. Give the money back there.', 409);
         }
         $due = -self::balance($order);
         $amount = Money::input('amount', $order['currency']);

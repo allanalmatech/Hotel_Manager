@@ -13,6 +13,7 @@ use Hms\Rejected;
 use Hms\Reports;
 use Hms\Updates;
 use Hms\Smtp;
+use Hms\Stays;
 use function Hms\input;
 
 require __DIR__ . '/../app/maintenance.php';
@@ -23,6 +24,7 @@ require __DIR__ . '/../app/Money.php';
 require __DIR__ . '/../app/Books.php';
 require __DIR__ . '/../app/Catalog.php';
 require __DIR__ . '/../app/Pos.php';
+require __DIR__ . '/../app/Stays.php';
 require __DIR__ . '/../app/Finance.php';
 require __DIR__ . '/../app/Reports.php';
 require __DIR__ . '/../app/Pdf.php';
@@ -90,6 +92,10 @@ $pages = [
     'order' => ['Order', ['orders.create', 'payments.collect', 'orders.cancel.approve', 'refunds.execute'], ''],
     'receipt' => ['Receipt', 'payments.collect', ''],
     'till' => ['My till', ['payments.collect', 'refunds.execute', 'tills.review'], 'till'],
+    'rooms' => ['Rooms', ['bookings.manage', 'rooms.clean'], 'bed'],
+    'bookings' => ['Bookings', 'bookings.manage', 'event'],
+    'book' => ['New guest or booking', 'bookings.manage', ''],
+    'stay' => ['Booking', ['bookings.manage', 'refunds.execute', 'orders.cancel.approve'], ''],
     'sales' => ['Sales', 'reports.view', 'chart'],
     'reports' => ['Reports & ledgers', ['reports.view', 'ledgers.view'], 'trend'],
     'mail' => ['Reports by email', 'reports.send', 'send'],
@@ -101,6 +107,7 @@ $pages = [
     'stock' => ['Stock', ['stock.adjust', 'stock.request'], 'box'],
     'catalog' => ['Products & services', ['catalog.manage', 'catalog.propose'], 'tag'],
     'image' => ['Picture', 'workspace.view', ''],
+    'roomsetup' => ['Room setup', 'rooms.manage', 'bed'],
     'business' => ['Business profile', 'property.manage', 'building'],
     'organization' => ['Departments & outlets', 'property.manage', 'map'],
     'accounts' => ['Staff accounts', 'accounts.manage', 'people'],
@@ -120,6 +127,7 @@ $data = [];
 $pos = null;
 $theme = Hms\Themes::FALLBACK;
 $finance = null;
+$stays = null;
 
 try {
     $secure = !empty($_SERVER['HTTPS']) && strtolower($_SERVER['HTTPS']) !== 'off';
@@ -227,6 +235,32 @@ try {
         }
     }
 
+    if ($user && $property && empty($user['demo_account'])) {
+        $outlets = $platform->organization($user)['outlets'];
+        $stays = new Stays($db, $user, $property, $outlets);
+        $stays->catchUp();
+        $today = (new Books($db))->today((int)$property['id']);
+        if ($page === 'rooms') {
+            $show = queryText('show', '/^(free|arriving|leaving|dirty)$/D');
+            $data = ['rooms' => $stays->rooms(), 'today' => $today, 'show' => $show];
+        } elseif ($page === 'bookings') {
+            $from = queryDate('from') ?: (new DateTimeImmutable($today))->modify('-1 day')->format('Y-m-d');
+            $to = (new DateTimeImmutable($from))->modify('+13 days')->format('Y-m-d');
+            $find = is_string($_GET['find'] ?? null) && mb_check_encoding($_GET['find'], 'UTF-8') ? mb_substr(trim($_GET['find']), 0, 60) : '';
+            $data = ['from' => $from, 'to' => $to, 'today' => $today, 'rooms' => $stays->rooms(), 'nights' => $stays->calendar($from, $to), 'find' => $find, 'found' => $find === '' ? [] : $stays->find($find)];
+        } elseif ($page === 'book') {
+            $arrive = max(queryDate('arrive') ?: $today, $today);
+            $leave = queryDate('leave');
+            $leave = $leave > $arrive ? $leave : (new DateTimeImmutable($arrive))->modify('+1 day')->format('Y-m-d');
+            $data = ['arrive' => $arrive, 'leave' => $leave, 'today' => $today, 'free' => $stays->free($arrive, $leave), 'room' => queryId('room')];
+        } elseif ($page === 'stay') {
+            $data = $stays->booking(queryId('id'));
+            $data += ['today' => $today, 'outlets' => array_column($outlets, 'id'), 'free' => in_array($data['status'], ['held', 'booked', 'in'], true) ? $stays->free(max($data['arrive'], $today), max($data['leave'], (new DateTimeImmutable(max($data['arrive'], $today)))->modify('+1 day')->format('Y-m-d')), (int)$data['id']) : []];
+        } elseif ($page === 'roomsetup') {
+            $data = ['types' => $stays->types(), 'rooms' => $stays->rooms(true), 'closures' => $stays->closures(), 'outlets' => $outlets, 'today' => $today];
+        }
+    }
+
     if ($user && $property && Platform::allows($user, [...$pages['orders'][1], ...$pages['till'][1], 'reports.view'], (int)$property['id'])) {
         $pos = new Pos($db, $user, $property, $platform->organization($user)['outlets']);
         if ($page === 'pos') {
@@ -236,7 +270,7 @@ try {
                 $chosen = count($outlets) === 1 ? (int)$outlets[0]['id'] : 0;
             }
             $_SESSION['outlet'] = $chosen;
-            $data = ['outlets' => $outlets, 'outlet' => $chosen, 'menu' => $chosen ? (new Catalog($db))->menu((int)$property['id'], $chosen) : [], 'shift' => $pos->openShift()];
+            $data = ['guests' => Stays::inHouse($db, (int)$property['id']), 'outlets' => $outlets, 'outlet' => $chosen, 'menu' => $chosen ? (new Catalog($db))->menu((int)$property['id'], $chosen) : [], 'shift' => $pos->openShift()];
         } elseif ($page === 'orders') {
             $view = $_GET['show'] ?? 'today';
             $data = ['view' => is_string($view) && in_array($view, ['today', 'unpaid', 'cancel', 'refund', 'find'], true) ? $view : 'today'];
@@ -252,6 +286,8 @@ try {
             $data = $pos->sales($from, $to) + ['from' => $from, 'to' => $to];
         } elseif ($page === 'order') {
             $data = $pos->order(queryId('id')) + ['shift' => $pos->openShift()];
+        } elseif ($page === 'stay') {
+            $data['shift'] = $pos->openShift();
         } elseif ($page === 'receipt') {
             $data = $pos->receipt(queryId('id'));
             // One-time: reloading the page prints a copy, never a second original.
@@ -343,6 +379,18 @@ try {
             }
             $next = $pos->action($action);
             $_SESSION['print'] = $pos->print;
+            go($next);
+        }
+        if (isset(Stays::ACTIONS[$action])) {
+            if (!$stays) {
+                throw new Rejected('You do not have permission for this action.', 403);
+            }
+            $next = $stays->action($action);
+            if ($stays->print) {
+                $_SESSION['print'] = $stays->print;
+            } else {
+                $_SESSION['flash'] = 'Saved.';
+            }
             go($next);
         }
         if (isset(Finance::ACTIONS[$action])) {

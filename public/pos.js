@@ -8,7 +8,7 @@ if (root) {
     const storeKey = `hms-order-${root.dataset.user}-${root.dataset.outlet}`;
     const tiles = new Map([...document.querySelectorAll('.item')].map((tile) => [tile.dataset.id, tile]));
     const newKey = () => [...crypto.getRandomValues(new Uint8Array(16))].map((n) => n.toString(16).padStart(2, '0')).join('');
-    const emptyOrder = () => ({ key: newKey(), items: {}, destination: '' });
+    const emptyOrder = () => ({ key: newKey(), items: {}, destination: '', stay: '' });
 
     // Amounts are whole minor units, the same as on the server.
     const show = (minor) => {
@@ -28,6 +28,17 @@ if (root) {
             }
         }
     } catch { /* A damaged draft is replaced by an empty order. */ }
+
+    const guests = new Map([...document.querySelectorAll('#for-guests [data-stay]')].map((button) => [button.dataset.stay, button]));
+    const laterText = $('later-text').textContent;
+    const phoneText = $('phone-text').textContent;
+    const giveTo = (id) => {
+        order.stay = id;
+        order.destination = guests.get(id).textContent.replace(/\s+/, ', ').replace(/^/, 'Room ');
+    };
+    if (guests.has(root.dataset.stay)) giveTo(root.dataset.stay);
+    // The guest may have checked out since this draft was saved.
+    if (order.stay && !guests.has(order.stay)) { order.stay = ''; order.destination = ''; }
 
     let category = document.querySelector('.cats button')?.dataset.cat;
     let method = 'cash';
@@ -83,6 +94,12 @@ if (root) {
         const count = entries.reduce((sum, [, n]) => sum + n, 0);
         $('count').textContent = count === 1 ? '1 item' : `${count} items`;
         $('for-name').textContent = order.destination || 'Walk-in guest';
+        $('later-text').textContent = order.stay ? `Put on the bill of room ${guests.get(order.stay).dataset.room}` : laterText;
+        if ($('pay')) {
+            $('pay').classList.toggle('gold', !order.stay); $('pay').classList.toggle('quiet', !!order.stay);
+            $('later').classList.toggle('gold', !!order.stay); $('later').classList.toggle('quiet', !order.stay);
+        }
+        $('phone-text').textContent = order.stay ? 'Put on the room bill' : phoneText;
         $('total').textContent = $('phone-total').textContent = show(total());
         $('phone-count').textContent = count === 1 ? 'See 1 item' : `See ${count} items`;
         showPhoneBar(count);
@@ -131,6 +148,7 @@ if (root) {
         const body = new URLSearchParams({ csrf: root.dataset.csrf, action: 'place-order', request_key: order.key,
             outlet_id: root.dataset.outlet, destination: order.destination, expected_total: plain(total()) });
         for (const [id, n] of Object.entries(order.items)) body.set(`items[${id}]`, n);
+        if (order.stay && !paid && !splitting) body.set('booking_id', order.stay);
         if (paid) {
             body.set('method', method);
             if (method === 'cash') body.set('tendered', plain(received()));
@@ -219,7 +237,7 @@ if (root) {
     $('later').addEventListener('click', () => send(false));
     $('clear').addEventListener('click', () => { order = emptyOrder(); problem(''); draw(); });
 
-    $('phone-go').addEventListener('click', () => ($('pay') || $('later')).click());
+    $('phone-go').addEventListener('click', () => (order.stay ? $('later') : $('pay') || $('later')).click());
 
     if ($('pay')) {
         $('pay').addEventListener('click', () => pay(true));
@@ -240,20 +258,23 @@ if (root) {
 
     const dialog = $('for-dialog');
     let place = '';
-    $('for').addEventListener('click', () => { $('for-number').hidden = $('for-save').hidden = true; dialog.showModal(); });
+    $('for').addEventListener('click', () => { $('for-number').hidden = $('for-save').hidden = true; if ($('for-guests')) $('for-guests').hidden = true; dialog.showModal(); });
     $('for-close').addEventListener('click', () => dialog.close());
     for (const button of dialog.querySelectorAll('[data-for]')) {
         button.addEventListener('click', () => {
             place = button.dataset.for;
-            if (!place) { order.destination = ''; draw(); dialog.close(); return; }
+            if (!place) { order.destination = order.stay = ''; draw(); dialog.close(); return; }
             $('for-number').hidden = $('for-save').hidden = false;
-            $('for-label').textContent = `${place} number or name`;
+            if ($('for-guests')) $('for-guests').hidden = place !== 'Room';
+            $('for-label').textContent = place === 'Room' && guests.size ? 'Or a room that pays now' : `${place} number or name`;
             $('for-input').value = '';
             $('for-input').focus();
         });
     }
+    for (const [id, button] of guests) button.addEventListener('click', () => { giveTo(id); draw(); dialog.close(); });
     dialog.addEventListener('close', () => {
         if (dialog.returnValue === 'save' && place && $('for-input').value.trim()) {
+            order.stay = '';
             order.destination = `${place} ${$('for-input').value.trim()}`;
             draw();
         }
