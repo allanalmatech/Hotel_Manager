@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Runs every test, or the ones named: tests/run.sh [platform] [pos] [finance] [mail] [rooms] [upgrade] [themes] [updates]
+# Runs every test, or the ones named: tests/run.sh [platform] [pos] [finance] [mail] [rooms] [times] [upgrade] [themes] [updates]
 # Needs a local MySQL account in HMS_DB_USER/HMS_DB_PASSWORD that may create and drop schemas called hms_*_test.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -41,7 +41,7 @@ run_upgrade() { export HMS_DB_NAME=hms_upgrade_test; fresh_schema "$HMS_DB_NAME"
 # Needs an account that may also create a database account and grant rights to it.
 run_updates() { export HMS_DB_NAME=hms_updates_test; fresh_schema "$HMS_DB_NAME"; php tests/updates.php; }
 
-[ $# -gt 0 ] || set -- platform pos finance mail rooms upgrade themes updates
+[ $# -gt 0 ] || set -- platform pos finance mail rooms times upgrade themes updates
 declare -A jobs
 for name in "$@"; do
   case $name in
@@ -50,6 +50,7 @@ for name in "$@"; do
     finance) run_http finance 8193 & ;;
     mail) run_mail & ;;
     rooms) run_http rooms 8198 & ;;
+    times) run_http times 8199 & ;;
     upgrade) run_upgrade & ;;
     themes) php tests/themes.php & ;;
     updates) run_updates & ;;

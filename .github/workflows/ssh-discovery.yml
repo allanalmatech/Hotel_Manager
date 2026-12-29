@@ -1,0 +1,27 @@
+name: SSH host discovery
+on:
+  workflow_dispatch:
+  push:
+    branches: [claude/project-thread-jx96go]
+    paths: ['.github/workflows/ssh-discovery.yml']
+permissions:
+  contents: read
+jobs:
+  discovery:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    steps:
+      - name: Retrieve unverified public host keys
+        env:
+          SSH_HOST: ${{ secrets.SSH_HOST }}
+          SSH_PORT: ${{ secrets.SSH_PORT }}
+        run: |
+          set -euo pipefail
+          [[ "$SSH_HOST" =~ ^[a-zA-Z0-9.-]+$ && "$SSH_PORT" =~ ^[0-9]+$ ]]
+          f=$(mktemp)
+          trap 'rm -f "$f"' EXIT
+          ssh-keyscan -T 10 -p "$SSH_PORT" -t ed25519,ecdsa,rsa "$SSH_HOST" > "$f"
+          test -s "$f"
+          echo 'UNVERIFIED fingerprints: compare with trusted server console before use.'
+          ssh-keygen -lf "$f"
+          cat "$f"

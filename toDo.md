@@ -82,7 +82,7 @@ This checklist is a live work log. All boxes start unchecked because this expans
 - [ ] P2.01 Model unified catalog item with product/service type, category, unit, pricing, tax eligibility, active/approval status and outlet mapping.
 - [ ] P2.02 Implement product create/edit/deactivate, SKU/barcode/optional image, stock tracking, unit and price/cost history.
 - [ ] P2.03 Implement service registration (fixed/per quantity/per duration/per person/per night/custom approved price); fulfillment team, slot/resource, capacity/configurable options.
-- [ ] P2.04 Add generic service categories and optional sauna-specific session metadata (tag/locker/valuables return workflow with restricted access).
+- [x] P2.04 Add generic service categories and optional sauna-specific session metadata (tag/locker/valuables return workflow with restricted access).
 - [ ] P2.05 Service/product templates and favorites per outlet; historical snapshots unaffected by future edits.
 - [ ] P2.06 Implement location balance and append-only initial movement ledger, opening stock and approved adjustment; no app-side balance overwrite.
 - [ ] P2.07 Implement transactional stock validation/decrement/reservation and rollback; re-check sellability/price in the transaction, nonnegative default.
@@ -151,8 +151,8 @@ This checklist is a live work log. All boxes start unchecked because this expans
 - [ ] P4.09 Night audit job by property/business date; check status, post each eligible charge once, record rerun and exceptions; handle no-shows per policy.
 - [x] P4.10 Checkout: review bills and payments, approved credit arrangement if permitted, invoice/receipt, folio close, housekeeping task.
 - [ ] P4.11 Housekeeping statuses/tasks and staff assignment, mobile completion, inspection, handover; independent occupancy vs cleanliness.
-- [ ] P4.12 Generic resources/services booking (capacity, slot/availability, price units, lead time, conflicts, fulfillment and completion), link to orders/folios.
-- [ ] P4.13 Sauna migrated as configurable service with appropriate sessions/optional metadata and privacy controls; verify legacy parity.
+- [x] P4.12 Generic resources/services booking (capacity, slot/availability, price units, lead time, conflicts, fulfillment and completion), link to orders/folios.
+- [x] P4.13 Sauna migrated as configurable service with appropriate sessions/optional metadata and privacy controls; verify legacy parity.
 - [ ] P4.14 Reception/manager dashboard: arrivals/departures, availability, room status, outstanding folios and service bookings.
 - [x] P4.15 Occupancy/room-night, ADR/RevPAR definitions and reports; distinguish sellable room-night vs occupied; handle zero denominator.
 - [ ] **G4:** Reserve -> check in -> service/order to folio -> night audit rerun -> pay/checkout -> dirty/clean room. No duplicated booking or revenue. MVP ready for pilot only after applicable P8 tests.

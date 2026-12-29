@@ -34,6 +34,7 @@ $show = static fn(int $minor): string => e(amount($minor, $currency));
       <?php if ($slip['reference'] !== ''): ?><dt>Reference</dt><dd><?= e($slip['reference']) ?></dd><?php endif; ?>
       <?php if ($change > 0): ?><dt>Change</dt><dd><?= $show($change) ?></dd><?php endif; ?>
       <?php if ($slip['balance'] > 0): ?><dt>Still to pay</dt><dd><?= $show($slip['balance']) ?></dd><?php elseif ($slip['balance'] < 0): ?><dt>Paid ahead</dt><dd><?= $show(-$slip['balance']) ?></dd><?php endif; ?></dl>
+    <?php if (isset($slip['visit'])): ?><dl><?php if ($slip['visit']['tag'] !== ''): ?><dt>Locker or tag</dt><dd><?= e($slip['visit']['tag']) ?></dd><?php endif; ?><?php if ($slip['visit']['kept'] !== ''): ?><dt>We keep for you</dt><dd><?= e($slip['visit']['kept']) ?></dd><?php endif; ?></dl><?php if ($slip['visit']['kept'] !== ''): ?><p class="centre">Show this paper to get your things back.</p><?php endif; ?><?php endif; ?>
     <?= barcode(sprintf('R%06d', $data['number'])) ?>
     <p class="centre">Thank you. Please come again.</p>
   </article></aside>

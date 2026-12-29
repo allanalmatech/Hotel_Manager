@@ -391,20 +391,10 @@ final class Stays
         if (!$row || $row['order_id'] !== null) {
             return;
         }
-        $rate = (int)$booking['rate'];
-        [$outlet, $actor] = [(int)$booking['outlet_id'], (int)$booking['checked_in_by']];
-        $number = $this->db->next($this->property, 'order');
-        $key = bin2hex(random_bytes(16));
-        $this->db->run('INSERT INTO orders (property_id, outlet_id, booking_id, number, request_key, request_hash, destination, currency, total, business_date, created_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
-            [$this->property, $outlet, (int)$booking['id'], $number, $key, hash('sha256', $key), 'Room ' . $row['number'], $this->business['currency'], $rate, $night, $actor]);
-        $order = $this->db->id();
-        $this->db->run('INSERT INTO order_lines (order_id, item_id, name, sku, kind, unit, track_stock, unit_price, unit_cost, quantity) VALUES (?, ?, ?, ?, ?, ?, 0, ?, ?, 1)',
-            [$order, (int)$row['item_id'], $row['name'], $row['sku'], $row['kind'], $row['unit'], $rate, $row['cost'] === null ? null : (int)$row['cost']]);
-        $this->db->run('UPDATE room_nights SET order_id = ? WHERE room_id = ? AND night = ?', [$order, (int)$row['id'], $night]);
         $closed = $this->db->one('SELECT books_closed_to FROM properties WHERE id = ? FOR SHARE', [$this->property])['books_closed_to'];
-        $department = $this->books->department($outlet);
-        $this->books->post($this->property, $actor, $night === $this->today || ($closed !== null && $night <= $closed) ? null : $night, 'order', $order, 'Order ' . $number, 'Room ' . $row['number'] . ', night of ' . $night,
-            [[Books::GUESTS, $rate, $department], [Books::SALES, -$rate, $department]]);
+        $order = Pos::serviceOrder($this->db, $this->property, (int)$booking['checked_in_by'], (int)$booking['outlet_id'], (int)$booking['id'], 'Room ' . $row['number'], $this->business['currency'],
+            ['id' => $row['item_id']] + $row, (int)$booking['rate'], 1, $night, $night === $this->today || ($closed !== null && $night <= $closed) ? null : $night, 'Room ' . $row['number'] . ', night of ' . $night);
+        $this->db->run('UPDATE room_nights SET order_id = ? WHERE room_id = ? AND night = ?', [$order, (int)$row['id'], $night]);
     }
 
     private function changeStay(): string

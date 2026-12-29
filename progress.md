@@ -2,6 +2,14 @@
 
 Update this file in the same change as implementation work. Record what changed, the checks actually run, blockers, and the next step. The roadmap and detailed gate checklist remain in [`ROADMAP.md`](ROADMAP.md) and [`toDo.md`](toDo.md).
 
+## 2026-12-26 — Services booked by time
+
+- **Target:** P2.04, P4.12 and P4.13. Added `009_service_times.sql`, `app/Visits.php` and the **Service times** pages. Sauna Manager's service receipt is covered: guest name and phone, things left at the counter, a printed paper with a barcode, and scanning it when the guest returns. Things kept are now optional, and giving them back is recorded with the staff member's name.
+- **Changed on purpose:** Sauna Manager sent every service receipt to an administrator for approval. Here a sale counts at once and only cancellations need approval.
+- **Checks run** on PHP 8.3 and MySQL 8.0: the new `times` suite, `rooms`, `pos` and `upgrade`. The suite found that two people could take the last place at the same moment, which is fixed with a locking read. Pages checked in Chromium at 1280 and 390 pixels wide, and the guest's paper as it prints.
+- **Not covered:** closed days and holidays, staff assigned to a massage, a price for a whole group, and warnings when time runs out. Old sauna receipts are not imported.
+- **Next:** HR.
+
 ## 2026-12-26 — Rooms, bookings and guest bills
 
 - **Target:** the front desk part of Phase 4. Added `008_rooms.sql`, `app/Stays.php`, the **Rooms**, **Bookings** and **Room setup** pages, room bills on the till, room payments in tills and reports, and a **Rooms** occupancy report.

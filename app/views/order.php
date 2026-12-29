@@ -50,6 +50,7 @@ $methods = static function (): void { ?>
       <?php else: ?><ul><?php foreach ($pending['lines'] as $line): ?><li><?= e($line['quantity']) ?> <?= e($line['name']) ?></li><?php endforeach; ?></ul><p class="notice wait"><?= icon('clock') ?><span>Nothing is removed until a person who can approve cancellations agrees.</span></p><?php endif; ?>
     </section>
     <?php endif; ?>
+    <?php if ($data['visit'] && $may('sessions.manage')): ?><p><a class="button quiet" href="?page=visit&amp;id=<?= e($data['visit']) ?>"><?= icon('clock') ?>Open the visit</a></p><?php endif; ?>
     <?php if ($bill && $may($pages['stay'][1])): ?><p><a class="button quiet" href="?page=stay&amp;id=<?= e($data['booking_id']) ?>"><?= icon('bed') ?>Open the room bill</a></p><?php endif; ?>
     <?php if (!$bill && $open && $due > 0 && $may('payments.collect')): ?>
     <section class="card"><h2>Take payment</h2>

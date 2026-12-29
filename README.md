@@ -27,7 +27,7 @@ Open `http://127.0.0.1:8187/`, use the short-lived setup token displayed by `pre
 
 PHP needs `mysqli`, `mbstring` and `gd` (for product pictures).
 
-To run the tests, give a local MySQL account rights on schemas called `hms_%`, set `HMS_DB_USER` and `HMS_DB_PASSWORD`, then run `tests/run.sh` from Bash. It drops and creates `hms_platform_test`, `hms_pos_test`, `hms_finance_test`, `hms_mail_test`, `hms_rooms_test`, `hms_upgrade_test` and `hms_updates_test`. The `updates` test also creates and drops the database account `hms_updates_web`, so it needs `CREATE USER` and the grant option. Name one to run it alone, for example `tests/run.sh pos`. Never point it at a server that holds real data.
+To run the tests, give a local MySQL account rights on schemas called `hms_%`, set `HMS_DB_USER` and `HMS_DB_PASSWORD`, then run `tests/run.sh` from Bash. It drops and creates `hms_platform_test`, `hms_pos_test`, `hms_finance_test`, `hms_mail_test`, `hms_rooms_test`, `hms_times_test`, `hms_upgrade_test` and `hms_updates_test`. The `updates` test also creates and drops the database account `hms_updates_web`, so it needs `CREATE USER` and the grant option. Name one to run it alone, for example `tests/run.sh pos`. Never point it at a server that holds real data.
 
 ## Access in this milestone
 
@@ -67,6 +67,7 @@ Giving someone `accounts.manage` or `roles.create` lets them register staff and 
 | Room permission | What it allows |
 | --- | --- |
 | `bookings.manage` | Bookings, check-in, moves and check-out, including guest phone and ID details |
+| `sessions.manage` | Book services by time, start and finish visits, and see what is kept for guests |
 | `rooms.clean` | See which rooms need cleaning and mark them clean, without guest names |
 | `rooms.manage` | Room types, prices, rooms and repairs, and agreeing another price for a guest |
 
@@ -82,6 +83,14 @@ Set up the kinds of room, their prices and the rooms under **Room setup**. Each 
 - The till can put an order on the bill of a guest who is in the hotel. It counts as a sale when it is ordered and as money only when the bill is paid.
 - Wrong charges use the normal cancellation request. Check-out needs a settled bill and no open requests, and then sends the room to be cleaned.
 - When a booking is cancelled, its deposit stays until someone with `refunds.execute` gives it back or someone with `orders.cancel.approve` keeps it as income.
+
+## How service times work
+
+Any service in the catalog can be booked by time, such as a sauna, a massage or a meeting room. Someone who manages products sets its places, length and opening hours under **Service times**. It then leaves the item buttons on the till, which links to its times instead, so it cannot be overbooked.
+
+- A booking is charged when the guest arrives, or earlier if they pay ahead. The charge is an ordinary order: price times people times the number of times booked. It goes on the room bill for a room guest.
+- Staff can note a locker or tag and the things kept for the guest. Both are printed on the receipt, and scanning that receipt opens the visit. A visit cannot finish until staff confirm that everything was given back.
+- Cancelling a visit frees the places. A charge already made still needs the normal cancellation approval.
 
 ## How selling works
 

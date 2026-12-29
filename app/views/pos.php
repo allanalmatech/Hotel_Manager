@@ -32,6 +32,7 @@ $outletName = array_column($data['outlets'], 'name', 'id')[$data['outlet']];
       <?php foreach ($categories as $id => [$name, $symbol]): ?><button type="button" data-cat="<?= e($id) ?>" aria-pressed="false"><?= icon($symbol) ?><?= e($name) ?></button><?php endforeach; ?>
     </div>
     <label class="find"><?= icon('search') ?><span class="hidden">Find an item</span><input id="find" type="search" autocomplete="off" placeholder="Find an item by name, or scan its barcode"></label>
+    <?php if ($data['timed']): ?><div class="tabs timed"><?php foreach ($data['timed'] as $service): ?><a class="button quiet" href="?page=times&amp;service=<?= e($service['id']) ?>"><?= icon('clock') ?><?= e($service['name']) ?>: choose a time</a><?php endforeach; ?></div><?php endif; ?>
     <div class="menu">
       <?php foreach ($data['menu'] as $item): $out = $item['track_stock'] && (int)$item['stock'] < 1; ?>
       <button type="button" class="item" data-id="<?= e($item['id']) ?>" data-name="<?= e($item['name']) ?>" data-sku="<?= e($item['sku'] ?? '') ?>" data-price="<?= e($item['price']) ?>" data-unit="<?= e($item['unit']) ?>"
